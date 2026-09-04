@@ -107,12 +107,13 @@ def test_excecao_de_outro_tipo_nao_trata(request_factory):
     assert not captura.called
 
 
-def test_query_canceled_fora_da_api_reporta_e_deixa_virar_500(request_factory):
+def test_query_canceled_fora_da_api_reporta_e_retorna_503_html(request_factory):
     request = request_factory.get("/datasets/")
     with patch("traffic_control.middlewares.report_error") as captura:
         response = _process_exception(request, QueryCanceled(TIMEOUT_MESSAGE))
-    assert response is None
+    assert 503 == response.status_code
     assert captura.called
+    assert "sobrecarregado" in response.rendered_content.lower()
 
 
 def test_query_canceled_reporta_com_exception_e_tag_kind(request_factory):
@@ -135,7 +136,7 @@ def test_statement_timeout_em_view_real_da_api_retorna_503(settings):
     client = Client(raise_request_exception=False)
     with patch("api.views.ApiRootView.get", side_effect=OperationalError(TIMEOUT_MESSAGE)), patch(
         "traffic_control.middlewares.report_error"
-    ) as captura, patch("django.utils.log.AdminEmailHandler.emit"):
+    ) as captura, patch("django.utils.log.AdminEmailHandler.emit") as email_handler:
         response = client.get(
             "/v1/",
             HTTP_USER_AGENT="cliente-legitimo",
@@ -145,3 +146,19 @@ def test_statement_timeout_em_view_real_da_api_retorna_503(settings):
     assert 503 == response.status_code
     assert "sobrecarregado" in json.loads(response.content)["message"].lower()
     captura.assert_called_once()
+    assert not email_handler.called
+
+
+@pytest.mark.django_db
+def test_statement_timeout_em_view_real_do_frontend_retorna_503_html(settings):
+    """No frontend o timeout também vira 503 (HTML), sem e-mail para admins nem 500."""
+    settings.DEBUG = False
+    client = Client(raise_request_exception=False)
+    with patch("core.views.render", side_effect=OperationalError(TIMEOUT_MESSAGE)), patch(
+        "traffic_control.middlewares.report_error"
+    ) as captura, patch("django.utils.log.AdminEmailHandler.emit") as email_handler:
+        response = client.get("/home/", HTTP_USER_AGENT="cliente-legitimo", SERVER_NAME="localhost")
+    assert 503 == response.status_code
+    assert "sobrecarregado" in response.content.decode("utf-8").lower()
+    captura.assert_called_once()
+    assert not email_handler.called

@@ -1,6 +1,7 @@
 from django.conf import settings
 from django.db.utils import OperationalError
 from django.http import JsonResponse
+from django.template.response import TemplateResponse
 from django.urls import is_valid_path, resolve
 from django_ratelimit import ALL
 from django_ratelimit.core import is_ratelimited
@@ -53,8 +54,8 @@ def block_suspicious_requests(get_response):
 
 class CatchStatementTimeoutMiddleware:
     """
-    Intercepta `statement_timeout` do Postgres para reportar ao Sentry e devolver HTTP 503 na API, em vez de deixar a
-    exceção virar 500 não tratado (que dispararia um e-mail para os admins).
+    Intercepta `statement_timeout` do Postgres para reportar ao Sentry e devolver HTTP 503 (JSON na API, página HTML no
+    frontend), em vez de deixar a exceção virar 500 não tratado (que dispararia um e-mail para os admins).
 
     Precisa ser `process_exception`: exceções levantadas em views nunca chegam ao `get_response()` de um middleware,
     porque o Django as converte em resposta 500 antes (`convert_exception_to_response`).
@@ -83,8 +84,22 @@ class CatchStatementTimeoutMiddleware:
         )
         from_api = request.get_host() == settings.BRASILIO_API_HOST or request.path.startswith("/api/")
         if from_api:
-            return JsonResponse(
+            response = JsonResponse(
                 {"message": "Serviço temporariamente sobrecarregado. Tente novamente em instantes."},
                 status=503,
             )
-        return None
+        else:
+            response = TemplateResponse(
+                request,
+                "4xx.html",
+                {
+                    "title_4xx": "503 - Serviço temporariamente indisponível",
+                    "message": "O Brasil.IO está temporariamente sobrecarregado. Tente novamente em instantes.",
+                },
+                status=503,
+            )
+        # `handlers.base.get_response()` loga qualquer resposta >= 400 como ERROR em `django.request`, o que faria o
+        # `AdminEmailHandler` enviar e-mail para os admins - mas o erro já foi reportado ao Sentry acima, então
+        # marcamos a resposta como já logada (`log_response()` checa esse atributo interno do Django).
+        response._has_been_logged = True
+        return response
