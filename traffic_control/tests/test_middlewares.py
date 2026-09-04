@@ -162,3 +162,16 @@ def test_statement_timeout_em_view_real_do_frontend_retorna_503_html(settings):
     assert "sobrecarregado" in response.content.decode("utf-8").lower()
     captura.assert_called_once()
     assert not email_handler.called
+
+
+@pytest.mark.django_db
+def test_erro_qualquer_em_view_do_frontend_continua_gerando_500_e_email(settings):
+    """Regressão: a supressão de e-mail é só para `statement_timeout`; erros quaisquer continuam virando 500 com e-mail."""
+    settings.DEBUG = False
+    client = Client(raise_request_exception=False)
+    with patch("core.views.render", side_effect=ValueError("erro qualquer")), patch(
+        "django.utils.log.AdminEmailHandler.emit"
+    ) as email_handler:
+        response = client.get("/home/", HTTP_USER_AGENT="cliente-legitimo", SERVER_NAME="localhost")
+    assert 500 == response.status_code
+    assert email_handler.called
