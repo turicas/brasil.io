@@ -1,8 +1,12 @@
+from copy import deepcopy
+
 import sentry_sdk
 from decouple import Csv, config
 from django.urls import reverse_lazy
 from sentry_sdk.integrations.django import DjangoIntegration
 from sentry_sdk.integrations.rq import RqIntegration
+
+from falae.sigilo import caminho_seguro, filtrar_sentry, sensivel
 
 from .base_settings import *  # noqa
 
@@ -15,7 +19,12 @@ BRASILIO_API_HOST = config("BRASILIO_API_HOST", default="api.brasil.io")
 DATABASE_STATEMENT_TIMEOUT = config("DATABASE_STATEMENT_TIMEOUT", default=25000, cast=int)  # miliseconds
 DATETIME_FORMAT = "d \\d\\e F \\d\\e Y \\à\\s H:i:s"
 DATE_FORMAT = "d \\d\\e F \\d\\e Y"
+FALAE_FERNET_KEY = config("FALAE_FERNET_KEY", default=SECRET_KEY)
 FALAE_PROXIES_CONFIAVEIS = config("FALAE_PROXIES_CONFIAVEIS", cast=Csv(), default="")
+FALAE_TELEGRAM_BOT_TOKEN = config("FALAE_TELEGRAM_BOT_TOKEN", default="")
+FALAE_TELEGRAM_WEBHOOK_TOKEN = config("FALAE_TELEGRAM_WEBHOOK_TOKEN", default="")
+FALAE_TELEGRAM_BOT_USERNAME = config("FALAE_TELEGRAM_BOT_USERNAME", default="").strip() or "brasil_io_bot"
+FALAE_URL = config("FALAE_URL", default=f"https://{APP_HOST}/falae/")
 FERNET_KEY = config("FERNET_KEY")
 LANGUAGE_CODE = "pt-br"
 MEDIA_ROOT = config("MEDIA_ROOT", default=str(BASE_DIR / "public" / "media"))
@@ -216,10 +225,22 @@ NUM_RECENT_ACTIVITES_HOMEPAGE = config("NUM_RECENT_ACTIVITES_HOMEPAGE", cast=int
 DAYS_RANGE_RECENT_ACTIVITES_HOMEPAGE = config("DAYS_RANGE_RECENT_ACTIVITES_HOMEPAGE", cast=int, default=30)
 
 
+LOGGING = deepcopy(LOGGING)
+TRAFFIC_CONTROL_PRIVATE_VIEWS = {"falae:webhook"}
+TRAFFIC_CONTROL_SENSITIVE = sensivel
+TRAFFIC_CONTROL_SAFE_PATH = caminho_seguro
+
+LOGGING["filters"]["sigilo_falae"] = {"()": "falae.sigilo.FiltroSigilo"}
+for destino in LOGGING["handlers"].values():
+    destino.setdefault("filters", []).append("sigilo_falae")
+
 if SENTRY_DSN:
     sentry_sdk.init(
         SENTRY_DSN,
         integrations=[DjangoIntegration(), RqIntegration()],
+        before_send=filtrar_sentry,
+        before_send_transaction=filtrar_sentry,
+        before_breadcrumb=filtrar_sentry,
         send_default_pii=True,
     )
     # TODO: add environment

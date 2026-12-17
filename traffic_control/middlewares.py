@@ -2,7 +2,7 @@ from django.conf import settings
 from django.db.utils import OperationalError
 from django.http import JsonResponse
 from django.template.response import TemplateResponse
-from django.urls import is_valid_path, resolve
+from django.urls import is_valid_path
 from django_ratelimit import ALL
 from django_ratelimit.core import is_ratelimited
 from django_ratelimit.exceptions import Ratelimited
@@ -10,6 +10,7 @@ from psycopg2.errors import QueryCanceled
 
 from project.utils.errors import report_error
 from traffic_control.constants import RATELIMITED_VIEW_ATTR
+from traffic_control.logging import rota_privada
 from traffic_control.util import ratelimit_key
 
 BLOCKED_REQUEST_ATTR = "_blocked_request"
@@ -24,15 +25,16 @@ def block_suspicious_requests(get_response):
         # TODO: DISCLAIMER!!! THIS IS A TEMPORARY HACK TO ESCAPE FROM CURRENT "DDOS ATTACK"
         # WE MUST IMPLEMENT RATE LIMIT CONTROL IN NGINX OR CLOUDFARE SO WE DON'T HAVE TO RELY ON DJANGO TO DO THAT
         agent = request.META.get("HTTP_USER_AGENT", "").lower().strip()
-        if not agent or agent in settings.BLOCKED_WEB_AGENTS:
+        if agent in settings.BLOCKED_WEB_AGENTS:
+            _raise_exception(request)
+        if not agent and not (request.method == "POST" and rota_privada(request)):
             _raise_exception(request)
 
         path = request.path
         if settings.APPEND_SLASH and not path.endswith("/"):
             path += "/"
 
-        if is_valid_path(path):
-            match = resolve(path)
+        if match := is_valid_path(path):
             if getattr(match.func, RATELIMITED_VIEW_ATTR, None):
                 # based in ratelimit decorator
                 # https://github.com/jsocol/django-ratelimit/blob/main/ratelimit/decorators.py#L13
@@ -77,7 +79,7 @@ class CatchStatementTimeoutMiddleware:
             return None
         report_error(
             "Statement timeout no Postgres",
-            context={"path": request.path, "host": request.get_host()},
+            context={"path": settings.TRAFFIC_CONTROL_SAFE_PATH(request.path), "host": request.get_host()},
             level="error",
             exception=exception,
             tags={"kind": "statement_timeout"},
