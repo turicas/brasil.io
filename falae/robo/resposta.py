@@ -16,7 +16,8 @@ from falae.models import (
 from falae.models.conversa import Tipo
 
 from . import texto
-from .protecao import calcular_hmac, cifrar, id_robo, limpar
+from .bloqueio import reservar_entrega
+from .protecao import calcular_hmac, cifrar, decifrar, id_robo, limpar
 from .tarefa import VALIDADE_BOTAO, Resultado, finalizar
 
 
@@ -166,6 +167,38 @@ def avisar_falha_audio(entrada: EventoTelegram) -> EventoTelegram | None:
     )
 
 
+def voz(entrada: EventoTelegram) -> tuple[Tipo, str, str] | None:
+    from falae.audio.recepcao import Recusa, receber
+
+    if not entrada.id_arquivo_cifrado or not (vinculo := vinculo_voz(entrada)):
+        return None
+    arquivo = decifrar(entrada.id_arquivo_cifrado)
+    try:
+        mensagem = receber(entrada, vinculo, arquivo)
+    except Recusa as erro:
+        return Tipo.ORIENTACAO, "", str(erro)
+    return Tipo.CONFIRMACAO, mensagem, ""
+
+
+@transaction.atomic
+def reservar_confirmacao(entrada: EventoTelegram, mensagem: str) -> EventoTelegram | None:
+    reservar_entrega(entrada.id_usuario_telegram)
+    if not EventoTelegram.objects.filter(pk=entrada.pk).exists():
+        return None
+    conversa, _ = ConversaTelegram.objects.select_for_update().get_or_create(
+        id_usuario_telegram=entrada.id_usuario_telegram, defaults={"id_conversa_telegram": entrada.id_conversa_telegram}
+    )
+    original = EventoTelegram.objects.select_for_update().get(pk=entrada.pk, direcao=EventoTelegram.Direcao.ENTRADA)
+    if conversa.expurgo_pendente:
+        if original.resultado == Resultado.PROCESSANDO:
+            finalizar(original, Resultado.SUPRIMIDO)
+        return None
+    if original.resultado == Resultado.PROCESSADO:
+        return original.resposta
+    finalizar(original, Resultado.PROCESSADO)
+    return saida(conversa, Tipo.CONFIRMACAO, mensagem, f"resposta:{original.pk}", original)
+
+
 def estado_atrasado(conversa: ConversaTelegram, entrada: EventoTelegram) -> bool:
     if conversa.estado_em is not None and conversa.estado_update_id is not None:
         anterior = (conversa.estado_em, conversa.estado_update_id)
@@ -179,6 +212,16 @@ def estado_atrasado(conversa: ConversaTelegram, entrada: EventoTelegram) -> bool
 
 
 def responder(entrada: EventoTelegram) -> EventoTelegram | None:
+    resultado = None
+    if (
+        entrada.tipo == Tipo.VOZ
+        and not ConversaTelegram.objects.filter(
+            id_usuario_telegram=entrada.id_usuario_telegram, expurgo_pendente=True
+        ).exists()
+    ):
+        resultado = voz(entrada)
+        if resultado and resultado[0] == Tipo.CONFIRMACAO:
+            return reservar_confirmacao(entrada, resultado[1])
     with transaction.atomic():
         pedido = None
         if entrada.solicitacao_vinculo_id:
@@ -232,7 +275,7 @@ def responder(entrada: EventoTelegram) -> EventoTelegram | None:
         elif bloqueado:
             finalizar(entrada, Resultado.BLOQUEADO)
             return None
-        tipo, mensagem, motivo = orientacao(entrada, vinculo, pedido)
+        tipo, mensagem, motivo = resultado or orientacao(entrada, vinculo, pedido)
         if motivo and not mensagem:
             mensagem = texto.orientar(motivo)
         finalizar(entrada, Resultado.PROCESSADO, limpar(motivo))

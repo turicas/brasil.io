@@ -17,6 +17,7 @@ from redis import Redis
 from falae import robo
 from falae.models import Aceite, Audio, ConversaTelegram, EventoTelegram, Piloto, SolicitacaoVinculo, VinculoTelegram
 from falae.tests.apoio import abrir_piloto, participante_ativo
+from project.contrib.telegram import TelegramRateLimited
 
 pytestmark = pytest.mark.django_db(transaction=True)
 USUARIO = 2**40 + 7
@@ -432,6 +433,17 @@ def test_historico_e_aviso_desde_o_primeiro_contato_sem_convite(fila, api):
     assert not Aceite.objects.exists() and not VinculoTelegram.objects.exists()
 
 
+def test_voz_de_desconhecido_nao_e_contribuicao(fila, api, monkeypatch):
+    receber = Mock()
+    monkeypatch.setattr("falae.audio.recepcao.receber", receber)
+    entrada = interagir(fila, 1, None, voice={"file_id": "arquivo", "duration": 45})
+    assert entrada.dados["message"]["voice"] == {"duration": 45}
+    assert not entrada.id_arquivo_cifrado and not Audio.objects.exists()
+    assert entrada.resposta.tipo == EventoTelegram.Tipo.ORIENTACAO
+    receber.assert_not_called()
+    api.download_file.assert_not_called()
+
+
 def test_edicao_segredo_aninhado_e_recusa(fila, api):
     vincular()
     dados = mensagem(
@@ -480,3 +492,22 @@ def vincular():
         id_conversa_telegram=USUARIO,
         criado_em=timezone.now() - timedelta(minutes=2),
     )
+
+
+def test_arquivo_transitorio_e_429_sem_reimportar(fila, api, monkeypatch):
+    vincular()
+    receber = Mock(return_value="Gravação de 1 minuto.")
+    monkeypatch.setattr("falae.audio.recepcao.receber", receber)
+    api.send_message.side_effect = [TelegramRateLimited("sendMessage", 60), {"message_id": 22}]
+    assert entregar(mensagem(1, None, voice={"file_id": "recuperavel"})) == 200
+    assert "recuperavel" not in str(vars(EventoTelegram.objects.get()))
+    executar(fila)
+    entrada = EventoTelegram.objects.get(id_atualizacao_telegram=1)
+    assert not entrada.id_arquivo_cifrado and receber.call_args.args[-1] == "recuperavel"
+    assert entrada.resposta.proxima_tentativa_em > timezone.now() + timedelta(seconds=55)
+    EventoTelegram.objects.filter(pk=entrada.resposta.pk).update(
+        proxima_tentativa_em=timezone.now() - timedelta(minutes=3)
+    )
+    robo.recuperar()
+    executar(fila)
+    assert receber.call_count == 1 and api.send_message.call_count == 2

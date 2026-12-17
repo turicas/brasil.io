@@ -14,7 +14,7 @@ from django.views.decorators.debug import sensitive_variables
 from redis.exceptions import RedisError
 
 from falae import robo
-from falae.models import ConversaTelegram, EventoTelegram, Participante, SolicitacaoVinculo, VinculoTelegram
+from falae.models import ConversaTelegram, EventoTelegram, Participante, Piloto, SolicitacaoVinculo, VinculoTelegram
 from falae.models.conversa import Tipo
 from project.contrib.telegram import ALLOWED_UPDATES
 from project.utils.errors import report_error
@@ -285,6 +285,15 @@ def registrar(entrada: EventoTelegram, parametro: str) -> EventoTelegram:
         and not VinculoTelegram.objects.filter(id_usuario_telegram=entrada.id_usuario_telegram).exists()
     ):
         entrada.solicitacao_vinculo = pedido
+    vinculo = VinculoTelegram.objects.filter(
+        id_usuario_telegram=entrada.id_usuario_telegram, criado_em__lte=entrada.enviado_em
+    ).first()
+    if entrada.tipo == Tipo.VOZ and not entrada.edicao and vinculo and not vinculo.bloqueado:
+        piloto = Piloto.atual()
+        if (
+            not piloto.aberto_desde or piloto.aberto_desde <= entrada.enviado_em
+        ) and vinculo.participante.pode_contribuir():
+            entrada.id_arquivo_cifrado = cifrar(parametro)
     entrada.save(force_insert=not anterior)
     return entrada
 
