@@ -61,6 +61,7 @@ INSTALLED_APPS = [
     "brasilio_auth",
     "covid19.apps.Covid19Config",
     "dashboard",
+    "falae",
     "traffic_control",
 ]
 MIDDLEWARE = [
