@@ -22,6 +22,10 @@ ativismo, utilizando a LAI, para que tenhamos mais dados abertos disponíveis e 
 [GNU General Public License version 3](https://www.gnu.org/licenses/gpl.html)
 
 
+## Falaê
+
+O [piloto do Falaê](falae/README.md) recebe mensagens de voz de pessoas convidadas para estudar a fala espontânea em Português.
+
 ## Colabore
 
 Você pode colaborar com o projeto de diversas formas:
