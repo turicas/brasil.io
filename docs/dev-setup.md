@@ -67,17 +67,22 @@ Os serviços configurados no Docker compose são:
 
 - `web`: container principal da aplicação Web, rodando o Django e acessível por
   [localhost:5000](http://localhost:5000/);
-- `worker`: utiliza a mesma imagem do container `web`, mas executa o worker do rq (em vez do servidor HTTP), para
-  processar as tarefas em segundo plano;
+- `worker`: duas réplicas exclusivas da fila `default`, para as tarefas do Brasil.IO, inclusive o controle de tráfego;
+- `telegram-worker`: uma réplica da fila `telegram` para comandos, mensagens, botões, vínculo e envio de respostas e lembretes;
+- `falae-worker`: uma réplica da fila `falae` para processar e excluir áudios, recuperar pendências, selecionar lembretes e executar o despacho periódico;
+- `mail-worker`: executa `runmailer_pg`, fora do RQ;
+- `scheduler`: coloca na fila as tarefas periódicas do Falaê e do controle de tráfego. O Compose inicia uma instância com a mesma imagem do `worker`. Veja [como conferir o agendamento](agendamento-rq.md#desenvolvimento);
 - `db`: executa o banco de dados, sem encaminhamento de porta da máquina host (você pode conectar ao shell do banco
   executando `make dbshell` ou `docker compose exec web python manage.py dbshell`);
 - `mail`: executa o Mailhog (para verificar os emails enviados), acessível em [localhost:8025](http://localhost:8025/);
-- `messaging`: executa o Redis (cache no banco 0, fila de tarefas no banco 1; em produção são duas instâncias, ver
+- `messaging`: executa o Redis (_cache_ no banco 0, três filas e agenda no banco 1; em produção são duas instâncias, ver
   `docs/deploy.md`), sem encaminhamento de porta da máquina host (você pode conectar-se a ele executando
   `docker compose exec messaging redis-cli`);
 - `storage`: executa o MinIO (equivalente ao AWS S3), acessível em [localhost:9000](http://localhost:9000/) (API) e
   [localhost:9001](http://localhost:9001/) (console).
 
+
+Os serviços da aplicação compartilham a imagem e os arquivos `docker/env/web` e `docker/env/web.local`. Mantenha o mesmo `REDIS_TASKS_URL` em todos. Se só houver executores da `default`, reiniciar o agendador não fará o robô responder. Depois de atualizar uma instalação antiga, [recrie os serviços](../falae/docs/verificacao.md#depois-de-reconstruir-a-imagem-local) e [confira as filas e dois ciclos do despacho](agendamento-rq.md#desenvolvimento).
 
 ## Acesso à API local
 

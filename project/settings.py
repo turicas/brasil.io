@@ -191,7 +191,7 @@ CACHES = {
 }
 
 # django-rq config
-RQ_QUEUES = {"default": {"URL": REDIS_TASKS_URL, "DEFAULT_TIMEOUT": 500}}
+RQ_QUEUES = {nome: {"URL": REDIS_TASKS_URL, "DEFAULT_TIMEOUT": 500} for nome in ("default", "telegram", "falae")}
 RQ = {"DEFAULT_RESULT_TTL": 60 * 60 * 24}
 RQ_BLOCKED_REQUESTS_LIST = config("RQ_BLOCKED_REQUESTS_LIST")
 if not DEBUG:
