@@ -33,32 +33,21 @@ Mudanças nas condições de participação exigem novo aceite. Até a confirma�
 
 ## Conferir a origem do aceite
 
-O aceite identifica a versão dos combinados em `Aceite.condicoes` e guarda um único IPv4 ou IPv6 em `Aceite.ip_origem`, nunca a sequência de cabeçalhos nem o navegador. A identificação é exclusiva do aceite e não muda os limites de requisições do Brasil.IO.
+O aceite guarda a versão dos combinados em `Aceite.condicoes` e um único endereço IPv4 ou IPv6 em `Aceite.ip_origem`. A aplicação usa `traffic_control.util.get_ip()`, como o restante do Brasil.IO. A prioridade é:
 
-- Em acesso direto, sem cabeçalhos de encaminhamento, usa-se `REMOTE_ADDR`. O padrão `FALAE_PROXIES_CONFIAVEIS=` não confia em nenhum intermediário.
-- A presença de `Forwarded`, `X-Real-IP`, `X-Forwarded-For` ou `CF-Connecting-IP` num acesso direto impede o aceite. Não use o valor desses cabeçalhos para identificar um cliente que pode defini-los livremente.
-- Se o último salto estiver em `FALAE_PROXIES_CONFIAVEIS`, o Django exige um único IP em `X-Forwarded-For`, fora das redes de intermediários. Listas, endereços inválidos ou cabeçalho ausente impedem o aceite. `CF-Connecting-IP` nunca é usado diretamente. A variável aceita IPs ou redes CIDR separados por vírgulas. Prefira os endereços exatos dos proxies, não toda a rede dos containers. Em desenvolvimento, configure `docker/env/web.local` e recrie o serviço apenas se houver um proxy validado.
+1. `CF-Connecting-IP`, quando presente e não vazio.
+2. O primeiro endereço de `X-Forwarded-For`, quando presente e não vazio.
+3. `REMOTE_ADDR`, o endereço de quem abriu a conexão com o servidor de aplicação.
 
-Em `srv/nginx.conf.sigil`, os dois blocos substituem `X-Forwarded-For` por `$remote_addr`. Isso não demonstra de quem é o endereço em produção. Antes de configurar a variável, confira no host do Dokku:
+O Falaê valida o endereço escolhido e converte endereços IPv4 mapeados em IPv6 para IPv4. Se o valor for inválido, não especificado, multicast ou um IPv6 com identificador de escopo, o aceite não é gravado. Um valor inválido não dá lugar ao endereço de um intermediário. Repetir o aceite da mesma versão não altera o IP nem o horário do primeiro registro.
 
-```sh
-set -o pipefail
-sudo nginx -T 2>&1 | grep -E 'server_name|real_ip_header|real_ip_recursive|set_real_ip_from|proxy_set_header (X-Forwarded-For|CF-Connecting-IP)'
+A validação do endereço não comprova quem enviou o cabeçalho. Se for possível acessar a origem diretamente sem passar pela Cloudflare, um cliente pode informar um IP falso. Se faltar `CF-Connecting-IP`, o `X-Forwarded-For` definido pelo Nginx com `$remote_addr` pode identificar um intermediário. Não use esse registro como prova de identidade.
+
+Confira o acesso pela [entrada pública e pela origem](verificacao.md#3-ip-registrado-no-aceite). Para reproduzir os casos automatizados no container de desenvolvimento:
+
+```bash
+python -m pytest -q falae/tests/test_aceite.py -k 'ip_de_origem or reenvio_do_aceite'
 ```
-
-Confira localmente a origem das conexões ao Nginx e ao container, os intervalos efetivamente autorizados da Cloudflare e se a origem pode receber tráfego direto. Não copie a saída para relatórios. A borda precisa descartar cabeçalhos enviados pelo cliente e substituir `X-Forwarded-For` pelo endereço verificado. Se um intermediário puder chegar sem cabeçalhos, se o endereço ainda for de um proxy ou se houver dúvida, mantenha o piloto pausado. Ter uma lista vazia não basta para identificar um intermediário invisível.
-
-Em ambiente controlado, com a mesma cadeia de encaminhamento, use contas de teste distintas para cada caso. Compare o endereço de saída conhecido de cada conexão com o mostrado no detalhe do aceite no Admin. Não compartilhe endereços, cookies, capturas de tela ou conteúdo de requisições.
-
-1. Repita o fluxo de ingresso por IPv4 e IPv6, pela entrada pública e pela origem direta, se acessível. Acesso direto à origem pode estar bloqueado; registre esse resultado separadamente.
-2. Em outra conta, nas ferramentas do navegador, edite e reenvie o POST de aceite antes de concluir o ingresso, acrescentando `X-Forwarded-For: 192.0.2.1` e `CF-Connecting-IP: 2001:db8::1`. Use uma conexão de teste que não tenha esses endereços. O único resultado aceitável é recusa ou gravação do endereço verificado, nunca um valor injetado. Um aceite anterior da mesma versão torna o reenvio inconclusivo; use sempre um aceite ainda pendente.
-3. Em réplica descartável, simule o último salto sem `X-Forwarded-For`, com um valor inválido e com dois endereços separados por vírgula. Os três casos devem falhar sem criar aceite. Para repetir os testes automatizados no container:
-
-```sh
-pytest -q falae/tests/test_aceite.py -k 'ip_'
-```
-
-Registre apenas totais por caminho: coincidências, recusas esperadas, bloqueios de acesso direto e divergências. Resolva toda divergência antes de abrir o piloto. Não use IPs reais em evidências ou arquivos de teste.
 
 ## Privacidade da conversa
 

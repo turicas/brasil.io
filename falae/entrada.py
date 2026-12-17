@@ -1,3 +1,5 @@
+from ipaddress import IPv6Address, ip_address
+
 from django.conf import settings
 from django.contrib import messages
 from django.contrib.auth import get_user_model
@@ -13,7 +15,21 @@ from falae.acesso import convidado, convite_da_requisicao, esta_convidado, priva
 from falae.combinados import blocos
 from falae.formulario import Confirmacao, Maioridade, PerfilDeFala
 from falae.models import Aceite, CondicoesParticipacao, Participante, Perfil, Piloto
-from falae.origem import ip_de_origem
+from traffic_control.util import get_ip
+
+
+def _ip_do_aceite(request) -> str | None:
+    try:
+        endereco = ip_address(get_ip(request).strip())
+    except ValueError:
+        return None
+    if isinstance(endereco, IPv6Address):
+        if endereco.scope_id:
+            return None
+        endereco = endereco.ipv4_mapped or endereco
+    if endereco.is_unspecified or endereco.is_multicast:
+        return None
+    return str(endereco)
 
 
 def _piloto_aberto() -> bool:
@@ -84,7 +100,7 @@ def participacao(request):
         pode_aceitar = participante and not aceitou and not pausado and condicoes
         form = _confirmacao(request, condicoes) if pode_aceitar else None
         if form and form.is_valid():
-            ip = ip_de_origem(request)
+            ip = _ip_do_aceite(request)
             if ip:
                 Aceite.objects.get_or_create(participante=participante, condicoes=condicoes, defaults={"ip_origem": ip})
                 messages.success(request, "Aceite registrado.")

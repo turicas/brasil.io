@@ -39,7 +39,7 @@ python manage.py verificar_falae rq
 # Compare a escala do Compose com os executores por fila no JSON.
 ```
 
-Confirme que não há migrações pendentes e que há 80 perguntas em instalação nova. O esquema inicial é `0001_initial` e a carga de perguntas e do grupo é `0002_preparar_piloto`. A migração `0003_sugestao` registra as ideias pedidas pelo botão do Telegram. A `0004_eventos_sem_interacao` permite registrar atualizações sem usuário ou conversa e identificar as prévias de homologação. A `0005_alter_eventotelegram_eh_orientacao` atualiza a descrição das cotas de orientação no Admin, sem alterar as colunas nem o histórico. Uma cópia anterior à publicação pode usar os mesmos nomes de migrações com outro esquema. Compare os campos, as tabelas e as restrições antes da atualização. Nem `--prune` nem `--fake` convertem o esquema. Se houver dados a preservar, pare e prepare uma migração específica a partir daquela versão. Para um teste limpo, use outro banco.
+Confirme que não há migrações pendentes e que há 80 perguntas em instalação nova. O esquema inicial é `0001_initial` e a carga de perguntas e do grupo é `0002_preparar_piloto`. A migração `0003_sugestao` registra as ideias pedidas pelo botão do Telegram. A `0004_eventos_sem_interacao` permite registrar atualizações sem usuário ou conversa e identificar as prévias de homologação. A `0005_alter_eventotelegram_eh_orientacao` atualiza a descrição das cotas de orientação no Admin, sem alterar as colunas nem o histórico. A `0006_alter_aceite_ip_origem` atualiza apenas a ajuda sobre o IP do aceite. Uma cópia anterior à publicação pode usar os mesmos nomes de migrações com outro esquema. Compare os campos, as tabelas e as restrições antes da atualização. Nem `--prune` nem `--fake` convertem o esquema. Se houver dados a preservar, pare e prepare uma migração específica a partir daquela versão. Para um teste limpo, use outro banco.
 
 A carga inicial não se repete a cada reinício. Somente se a cópia de desenvolvimento **já usa o esquema atual**, inclusive `numero_catalogo_inicial`, mas aplicou a carga antiga de `0002_preparar_piloto`, indique em `ultimo_numero` o último número da carga anterior (60 ou 30). Com 60, o bloco abaixo inclui apenas as perguntas de 61 a 80, sem sobrescrever edições nem reativar perguntas. Se um texto já estiver em uso, o número correspondente pode ficar de fora. Confira os números ausentes antes de prosseguir. Não reverta migrações nem apague o banco. Não use este bloco para restaurar perguntas que a equipe decidiu remover.
 
@@ -143,15 +143,9 @@ O formato `pg_dump -Fc` usado em `scripts/db-dump.sh` não cifra a cópia. Confi
 
 ## 3. IP registrado no aceite
 
-```bash
-echo "-----> Conferindo os intermediários configurados"
-sudo nginx -t
-sudo nginx -T 2>&1 | grep -E '^[[:space:]]*(server_name |real_ip_header |real_ip_recursive |set_real_ip_from |proxy_set_header (X-Forwarded-For|CF-Connecting-IP) )'
-rodar shell -c 'from django.conf import settings; print("Redes confiáveis configuradas:", len(settings.FALAE_PROXIES_CONFIAVEIS))'
-# Não compartilhe o resultado bruto da configuração.
-```
-
-A aplicação espera que o último intermediário forneça um único `X-Forwarded-For` verificado. O modelo do Nginx usa `$remote_addr`; sem a restauração correta do endereço do cliente na borda, esse valor pode pertencer à Cloudflare. Não habilite uma rede inteira por conveniência. Em homologação com a mesma cadeia, siga [os testes do aceite](participacao.md#conferir-a-origem-do-aceite), com uma conta convidada nova por caso. Compare no Admin o IP salvo com a saída conhecida do navegador, em IPv4 e IPv6 quando disponíveis. Verifique também a recusa de dados inválidos ou forjados e a restrição de acesso direto à origem. Uma recusa para o visitante legítimo ou o registro de um intermediário impede a abertura.
+1. Use uma conta convidada de teste que ainda não tenha aceitado a versão vigente. Entre em `/falae/` pelo domínio do site e aceite os combinados. Compare no Admin o IP salvo com o endereço público de saída conhecido do navegador. Repita com IPv4 e IPv6, quando disponíveis, usando outra conta. Não compartilhe os endereços nem os cabeçalhos completos.
+2. Confira se a origem está protegida de acessos diretos que contornem a Cloudflare. Em homologação, verifique se um cabeçalho `CF-Connecting-IP` informado pelo cliente é substituído na borda. A aplicação verifica o formato, não a procedência do valor.
+3. Se o endereço salvo for o de um intermediário ou divergir do esperado, confira a entrega dos cabeçalhos até o Django e a [ordem de seleção do IP](participacao.md#conferir-a-origem-do-aceite). O HTTP 302 sozinho não comprova a origem do endereço.
 
 ## 4. Sigilo do _webhook_
 

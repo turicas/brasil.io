@@ -233,7 +233,7 @@ class Aceite(models.Model):
     ip_origem = models.GenericIPAddressField(
         "IP de origem",
         null=False,
-        help_text="Endereço de rede identificado no momento do aceite, após a verificação dos intermediários.",
+        help_text="IP registrado no momento do aceite. A origem dos cabeçalhos depende da configuração da rede.",
     )
 
     class Meta:

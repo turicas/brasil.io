@@ -88,44 +88,45 @@ def test_renovacao_e_troca_durante_leitura(client, convite):
 
 
 @pytest.mark.parametrize(
-    "remoto,encaminhado,esperado",
+    "remoto,encaminhado,cloudflare,esperado",
     [
-        ("127.0.0.1", None, "127.0.0.1"),
-        ("::1", None, "::1"),
-        ("invalido", None, None),
-        ("127.0.0.1", "192.0.2.1", None),
-        ("10.1.1.1", "2001:db8::3", "2001:db8::3"),
-        ("10.1.1.1", "192.0.2.3", "192.0.2.3"),
-        ("10.1.1.1", "192.0.2.1, 192.0.2.2", None),
-        ("10.1.1.1", None, None),
-        ("10.1.1.1", "abc", None),
-        ("10.1.1.1", "10.1.1.2", None),
-        ("::ffff:192.0.2.3", None, "192.0.2.3"),
-        ("::ffff:10.1.1.1", None, None),
-        ("::ffff:10.1.1.1", "192.0.2.3", "192.0.2.3"),
-        ("10.1.1.1", "::ffff:192.0.2.3", "192.0.2.3"),
-        ("10.1.1.1", "::ffff:10.1.1.2", None),
-        ("::ffff:0.0.0.0", None, None),
-        ("::ffff:224.0.0.1", None, None),
-        ("10.1.1.1", "::ffff:0.0.0.0", None),
-        ("10.1.1.1", "::ffff:224.0.0.1", None),
-        ("::ffff:192.0.2.3%eth0", None, None),
-        ("10.1.1.1", "::ffff:192.0.2.3%eth0", None),
+        ("172.17.0.1", "198.51.100.2", "192.0.2.10", "192.0.2.10"),
+        ("172.17.0.1", "198.51.100.2", "2001:db8::3", "2001:db8::3"),
+        ("172.17.0.1", None, " 192.0.2.10 ", "192.0.2.10"),
+        ("172.17.0.1", "192.0.2.1, 198.51.100.2", None, "192.0.2.1"),
+        ("172.17.0.1", "2001:db8::3, 198.51.100.2", "", "2001:db8::3"),
+        ("172.17.0.1", "::ffff:192.0.2.3", None, "192.0.2.3"),
+        ("127.0.0.1", None, None, "127.0.0.1"),
+        ("::1", "", "", "::1"),
+        ("::ffff:192.0.2.3", None, None, "192.0.2.3"),
+        ("172.17.0.1", "198.51.100.2", "invalido", None),
+        ("172.17.0.1", "198.51.100.2", "192.0.2.1, 192.0.2.2", None),
+        ("172.17.0.1", "abc, 192.0.2.1", None, None),
+        ("172.17.0.1", "::ffff:192.0.2.3%eth0", None, None),
+        ("172.17.0.1", None, "::ffff:0.0.0.0", None),
+        ("172.17.0.1", None, "::ffff:224.0.0.1", None),
+        ("", None, None, None),
+        ("invalido", None, None, None),
+        ("::", None, None, None),
+        ("ff02::1", None, None, None),
+        ("fe80::1%eth0", None, None, None),
     ],
 )
-def test_ip_de_origem(client, convite, settings, remoto, encaminhado, esperado):
-    settings.FALAE_PROXIES_CONFIAVEIS = ["10.1.1.0/24"]
+def test_ip_de_origem(client, convite, remoto, encaminhado, cloudflare, esperado):
     versao = abrir_piloto()
     client.post("/falae/", {"maioridade": "on"})
     meta = {"REMOTE_ADDR": remoto}
     if encaminhado is not None:
         meta["HTTP_X_FORWARDED_FOR"] = encaminhado
-        meta["HTTP_CF_CONNECTING_IP"] = "192.0.2.10"
+    if cloudflare is not None:
+        meta["HTTP_CF_CONNECTING_IP"] = cloudflare
     resposta = client.post("/falae/participacao/", {"condicoes": versao.pk, "aceito": "on"}, **meta)
     if esperado:
+        assert resposta.status_code == 302
         assert Aceite.objects.get().ip_origem == esperado
     else:
-        assert "IP" in resposta.content.decode() and not Aceite.objects.exists()
+        assert "Não foi possível verificar o IP de origem" in resposta.content.decode()
+        assert not Aceite.objects.exists()
 
 
 def test_piloto_exige_publicacao(client):
@@ -223,17 +224,6 @@ def test_aceite_exige_opcao_explicita(client, convite):
     client.post("/falae/", {"maioridade": "on"})
     client.post("/falae/participacao/", {"condicoes": versao.pk, "aceito": "0"})
     assert not Aceite.objects.exists()
-
-
-def test_ip_nao_usa_cabecalhos_do_cliente(client, convite, settings):
-    settings.FALAE_PROXIES_CONFIAVEIS = []
-    versao = abrir_piloto()
-    client.post("/falae/", {"maioridade": "on"})
-    dados = {"condicoes": versao.pk, "aceito": "on"}
-    client.post("/falae/participacao/", dados, HTTP_CF_CONNECTING_IP="192.0.2.1")
-    assert not Aceite.objects.exists()
-    client.post("/falae/participacao/", dados, REMOTE_ADDR="2001:db8::1")
-    assert Aceite.objects.get().ip_origem == "2001:db8::1"
 
 
 def test_reenvio_do_aceite_nao_altera_ip_nem_data(client, convite):
