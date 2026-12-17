@@ -50,18 +50,25 @@ def data_envio(resposta: dict, agora: datetime) -> datetime:
         return agora
 
 
-def excesso(evento: EventoTelegram) -> bool:
+def limite_orientacao(evento: EventoTelegram) -> str:
+    """Verifica a cota da mensagem de origem sob a trava da conversa, antes de iniciar o envio."""
+    if not evento.eh_orientacao:
+        return ""
     # A janela local não pode depender da diferença entre os relógios do Telegram e do servidor.
-    return (
-        EventoTelegram.objects.filter(
-            id_usuario_telegram=evento.id_usuario_telegram,
-            eh_orientacao=True,
-            direcao=EventoTelegram.Direcao.SAIDA,
-            resultado__in=[Resultado.ENVIADO, Resultado.ENVIANDO, Resultado.INCERTO],
-            alterado_em__gt=timezone.now() - timedelta(hours=1),
-        ).count()
-        >= 3
+    anteriores = EventoTelegram.objects.filter(
+        id_usuario_telegram=evento.id_usuario_telegram,
+        eh_orientacao=True,
+        direcao=EventoTelegram.Direcao.SAIDA,
+        resultado__in=[Resultado.ENVIADO, Resultado.ENVIANDO, Resultado.INCERTO],
+        alterado_em__gt=timezone.now() - timedelta(hours=1),
     )
+    tipos_voz = (Tipo.VOZ, Tipo.ENCAMINHADA)
+    if evento.evento_origem_id and evento.evento_origem.tipo in tipos_voz:
+        if anteriores.filter(evento_origem__tipo__in=tipos_voz).count() >= 10:
+            return "Limite de dez avisos sobre mensagens de voz por hora"
+    elif anteriores.exclude(evento_origem__tipo__in=tipos_voz).count() >= 3:
+        return "Limite de três orientações gerais por hora"
+    return ""
 
 
 def recusa_ideia(evento: EventoTelegram, conversa: ConversaTelegram, vinculo: VinculoTelegram | None) -> str:
@@ -170,8 +177,8 @@ def preparar(evento: EventoTelegram, conversa: ConversaTelegram) -> tuple[str, d
     ):
         finalizar(evento, Resultado.SUPRIMIDO, "Solicitação encerrada")
         return None
-    if evento.eh_orientacao and excesso(evento):
-        finalizar(evento, Resultado.SUPRIMIDO, "Limite de três orientações por hora")
+    if motivo := limite_orientacao(evento):
+        finalizar(evento, Resultado.SUPRIMIDO, motivo)
         return None
     if evento.tipo == Tipo.SUGESTAO:
         if motivo := recusa_ideia(evento, conversa, vinculo):
@@ -227,7 +234,9 @@ def iniciar(pk: int) -> tuple[EventoTelegram | None, tuple[str, dict | None] | N
     )
     if not conversa:
         return None, None
-    evento = EventoTelegram.objects.select_for_update().filter(pk=pk).first()
+    evento = (
+        EventoTelegram.objects.select_for_update(of=("self",)).select_related("evento_origem").filter(pk=pk).first()
+    )
     if not evento:
         return None, None
     if evento.resultado == Resultado.ENVIANDO and evento.alterado_em < timezone.now() - ABANDONO:

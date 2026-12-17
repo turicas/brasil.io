@@ -298,15 +298,17 @@ def test_falha_apos_confirmacao_preserva_resposta(entrada, api, alerta):
     api.assert_not_called()
 
 
-def test_aviso_respeita_cota_de_orientacoes(entrada, api):
-    for _ in range(3):
-        evento = EventoTelegram.objects.create(
-            id_usuario_telegram=123, id_conversa_telegram=123, tipo=EventoTelegram.Tipo.TEXTO
-        )
+@pytest.mark.parametrize(
+    "tipo,quantidade,esperado",
+    [(EventoTelegram.Tipo.TEXTO, 3, Resultado.ENVIADO), (EventoTelegram.Tipo.ENCAMINHADA, 10, Resultado.SUPRIMIDO)],
+)
+def test_falha_de_processamento_usa_apenas_a_cota_de_voz(entrada, api, tipo, quantidade, esperado):
+    for _ in range(quantidade):
+        evento = EventoTelegram.objects.create(id_usuario_telegram=123, id_conversa_telegram=123, tipo=tipo)
         tarefa.processar(evento.pk)
     tarefa.processar(entrada.pk)
-    assert entrada.resposta.resultado == Resultado.SUPRIMIDO
-    assert api.call_count == 3
+    assert entrada.resposta.resultado == esperado
+    assert api.call_count == quantidade + (esperado == Resultado.ENVIADO)
 
 
 def test_nome_de_excecao_invalido_nao_vaza(entrada, alerta):

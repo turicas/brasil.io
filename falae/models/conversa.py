@@ -326,7 +326,7 @@ class EventoTelegram(models.Model):
         "Orientação",
         default=False,
         null=False,
-        help_text="Mensagens de orientação estão sujeitas ao limite de três por hora por pessoa.",
+        help_text="Por pessoa, a cada 60 minutos: até dez avisos sobre mensagens de voz e três orientações gerais.",
     )
     inclui_aviso_privacidade = models.BooleanField(
         "Aviso de privacidade",

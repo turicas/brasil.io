@@ -898,14 +898,59 @@ def test_nao_conserva_referencia_sem_vinculo_ou_apos_pausa(fila, api, monkeypatc
     assert not receber.called and not EventoTelegram.objects.exclude(id_arquivo_cifrado="").exists()
 
 
-def test_sem_cota_para_confirmacoes(fila, api, monkeypatch):
+def test_cota_geral_esgotada_nao_silencia_recusas_de_voz(fila, api, monkeypatch):
     vincular()
-    receber = Mock(side_effect=[Recusa("Gravação curta demais.")] * 4 + ["Obrigado!"])
+    monkeypatch.setattr("falae.audio.recepcao.receber", Mock(side_effect=Recusa("Gravação curta demais.")))
+    interagir(fila, 1, "/desconhecido")
+    interagir(fila, 2, None, animation={}, document={})
+    interagir(fila, 3, None, photo=[{}])
+    assert interagir(fila, 4, None, sticker={}).resposta.resultado == EventoTelegram.Resultado.SUPRIMIDO
+    curta = interagir(fila, 5, None, voice={"file_id": "arquivo"})
+    encaminhada = interagir(fila, 6, None, voice={"file_id": "voz"}, forward_origin={"type": "user"})
+    assert curta.resposta.resultado == encaminhada.resposta.resultado == EventoTelegram.Resultado.ENVIADO
+    assert "curta demais" in curta.resposta.dados["texto"]
+    assert "encaminhad" in encaminhada.resposta.dados["texto"]
+    assert api.send_message.call_count == 5
+
+
+def test_dez_avisos_de_voz_nao_limitam_textos_comandos_nem_confirmacoes(fila, api, monkeypatch):
+    vincular()
+    receber = Mock(side_effect=[Recusa("Gravação curta demais.")] * 9 + ["Obrigado!"])
     monkeypatch.setattr("falae.audio.recepcao.receber", receber)
-    for numero in range(1, 6):
+    for numero in range(1, 10):
         interagir(fila, numero, None, voice={"file_id": "arquivo"})
-    assert receber.call_count == 5
-    assert api.send_message.call_count == 4 and "Obrigado!" in str(api.send_message.call_args)
+    encaminhada = {"voice": {"file_id": "voz"}, "forward_origin": {"type": "user"}}
+    for numero in (10, 11):
+        assert entregar(mensagem(numero, None, **encaminhada)) == 200
+    paralelo(lambda item: item[0](item[1]), *fila.copy())
+    fila.clear()
+    assert api.send_message.call_count == 10
+    suprimida = EventoTelegram.objects.get(resultado=EventoTelegram.Resultado.SUPRIMIDO)
+    assert "dez" in suprimida.motivo and suprimida.tentativas == 0
+    for numero in range(12, 15):
+        assert interagir(fila, numero).resposta.resultado == EventoTelegram.Resultado.ENVIADO
+    assert interagir(fila, 15).resposta.resultado == EventoTelegram.Resultado.SUPRIMIDO
+    interagir(fila, 16, "/ajuda")
+    interagir(fila, 17, None, voice={"file_id": "arquivo"})
+    assert receber.call_count == 10
+    assert api.send_message.call_count == 15 and "Obrigado!" in str(api.send_message.call_args)
+
+
+def test_janela_de_voz_libera_uma_vaga_sem_reenviar_nem_contar_reentrega(fila, api):
+    vincular()
+    encaminhada = {"voice": {"file_id": "voz"}, "forward_origin": {"type": "user"}}
+    primeira = interagir(fila, 1, None, **encaminhada)
+    for numero in range(1, 12):
+        interagir(fila, numero, None, **encaminhada)
+    assert api.send_message.call_count == 10
+    EventoTelegram.objects.filter(pk=primeira.resposta.pk).update(alterado_em=timezone.now() - timedelta(hours=1))
+    assert interagir(fila, 12, None, **encaminhada).resposta.resultado == EventoTelegram.Resultado.ENVIADO
+    assert interagir(fila, 13, None, **encaminhada).resposta.resultado == EventoTelegram.Resultado.SUPRIMIDO
+    assert (
+        interagir(fila, 14, None, usuario=USUARIO + 1, **encaminhada).resposta.resultado
+        == EventoTelegram.Resultado.ENVIADO
+    )
+    assert api.send_message.call_count == 12
 
 
 def test_codigo_nao_reenviado_apos_expiracao(client, fila, api):

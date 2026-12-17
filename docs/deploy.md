@@ -330,7 +330,7 @@ Em uma instalação do Brasil.IO do zero, use a escala completa do bloco de conf
 
 O procedimento abaixo pressupõe que o Brasil.IO já tem `worker=2`, `scheduler=1` e pelo menos uma instância de `web` e `mail-worker`. Confirme a escala com `dokku ps:scale "$APP_NAME"` e a execução com `dokku ps:report "$APP_NAME"`. Não deve haver instalação anterior do Falaê, despacho registrado, tarefas nas filas novas nem credenciais do robô. Se já existir uma agenda do Falaê, use o procedimento de [migração da fila única](#migração-da-fila-única).
 
-Publique o código com a coleta pausada. Antes de iniciar os novos executores, confira as quatro migrações, as 80 perguntas, a pausa e a ausência das credenciais. No servidor, acrescente **somente** os dois processos novos para não reduzir as réplicas já configuradas:
+Publique o código com a coleta pausada. Antes de iniciar os novos executores, confira as cinco migrações do Falaê, as 80 perguntas, a pausa e a ausência das credenciais. No servidor, acrescente **somente** os dois processos novos para não reduzir as réplicas já configuradas:
 
 ```bash
 set -euo pipefail
