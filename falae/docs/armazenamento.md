@@ -103,3 +103,7 @@ Reserve uma chave aleatória sem dados pessoais antes da transferência. `armaze
 Revogue o acesso no banco e impeça novas gravações nessa chave antes de chamar `remover(chave)`. A remoção funciona mesmo se a política bloquear leituras. Ela lista as versões antes de excluí-las, inclui marcadores de exclusão e verifica o resultado. Uma chave ausente é sucesso. Em caso de erro, preserve a chave e a pendência para nova tentativa. Verifique retenção, bloqueios e replicação separadamente. Antes de liberar uma restauração, reaplique as exclusões registradas desde a cópia, confira a ausência das versões e reconcilie os registros com o armazenamento.
 
 Para reverter a implantação, pause a coleta e interrompa novos envios. Preserve as chaves, os objetos, as pendências e os registros de exclusão. Reverta somente o código, sem apagar o _bucket_, reverter migrações destrutivamente ou redirecionar gravações. Se houver suspeita de exposição, restrinja o acesso na infraestrutura e avise a equipe imediatamente. Reconcilie as operações em curso e repita as verificações antes de retomar.
+
+## Falhas do serviço S3
+
+Nos alertas de processamento e de falha final da exclusão, procure o campo `s3`. Quando o serviço devolve um erro de cliente, ele pode incluir `operacao`, `http` e `codigo`, sem a mensagem bruta, o nome do arquivo ou os cabeçalhos. Um erro de `GetBucketPolicy` impede o envio antes da escrita. Um erro de `PutObject` pode ocorrer mesmo com o _bucket_ privado e acessível.

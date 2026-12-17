@@ -16,7 +16,7 @@ from redis.exceptions import ConnectionError as RedisConnectionError
 from redis.exceptions import TimeoutError as RedisTimeoutError
 
 from falae import robo
-from falae.audio.armazenamento import ErroPrivacidade
+from falae.audio.armazenamento import ErroPrivacidade, diagnostico_s3
 from falae.fila import LIMITE as MAX_FILA
 from falae.fila import FalhaDeFila, capacidade, saturada
 from falae.models import EventoTelegram, SolicitacaoVinculo
@@ -92,8 +92,8 @@ def transitoria(erro: Exception) -> bool:
     )
 
 
-def avisar(pk: int, operacao: str, tipo: str = ""):
-    contexto = {"evento": pk, "operacao": operacao}
+def avisar(pk: int, operacao: str, tipo: str = "", **detalhes):
+    contexto = {"evento": pk, "operacao": operacao, **detalhes}
     if tipo:
         contexto["erro"] = tipo
     report_error("Falaê: verificar tarefa do Telegram", contexto, "error")
@@ -129,7 +129,7 @@ def encerrar_com_falha(
         and not evento.edicao
     )
     finalizar(evento, resultado, motivo)
-    transaction.on_commit(partial(avisar, evento.pk, operacao, tipo_erro(erro) if erro else ""))
+    transaction.on_commit(partial(avisar, evento.pk, operacao, tipo_erro(erro) if erro else "", **diagnostico_s3(erro)))
     if voz:
         return avisar_falha_audio(evento)
     return None
@@ -179,7 +179,9 @@ def processar_entrada(evento: EventoTelegram) -> EventoTelegram | None:
             )
             if not atual:
                 if not transitoria(erro):
-                    transaction.on_commit(partial(avisar, evento.pk, "responder", tipo_erro(erro)))
+                    transaction.on_commit(
+                        partial(avisar, evento.pk, "responder", tipo_erro(erro), **diagnostico_s3(erro))
+                    )
             elif transitoria(erro):
                 return adiar(atual, erro)
             else:

@@ -1,4 +1,5 @@
 import os
+import re
 from functools import lru_cache
 from pathlib import Path
 from threading import Lock
@@ -13,6 +14,31 @@ BUCKET = "falae"
 
 class ErroPrivacidade(RuntimeError):
     """Não foi possível garantir um destino privado para o áudio."""
+
+
+def diagnostico_s3(erro: Exception | None) -> dict:
+    """Extrai só os campos de diagnóstico. A mensagem do serviço pode incluir a chave do arquivo."""
+    if isinstance(erro, ErroPrivacidade):
+        erro = erro.__cause__
+    if not isinstance(erro, ClientError):
+        return {}
+    dados = {}
+    codigo = erro.response.get("Error", {}).get("Code")
+    status = erro.response.get("ResponseMetadata", {}).get("HTTPStatusCode")
+    if erro.operation_name in {
+        "PutObject",
+        "GetObject",
+        "DeleteObject",
+        "ListObjectVersions",
+        "GetBucketPolicy",
+        "CreateBucket",
+    }:
+        dados["operacao"] = erro.operation_name
+    if type(status) is int and 100 <= status <= 599:
+        dados["http"] = status
+    if isinstance(codigo, str) and re.fullmatch(r"[A-Za-z0-9_.:-]{1,80}", codigo):
+        dados["codigo"] = codigo
+    return {"s3": dados} if dados else {}
 
 
 @lru_cache(maxsize=1)

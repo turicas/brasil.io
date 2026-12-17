@@ -145,10 +145,14 @@ def remover(codigo: int) -> None:
         try:
             armazenamento.remover(gravacao.chave_arquivo)
             _concluir(gravacao, pendente)
-        except Exception:
+        except Exception as erro:
             if tentativas >= MAX_TENTATIVAS:
                 pendente.update(proxima_tentativa_exclusao_em=None)
-                report_error("Falaê: falha ao remover a gravação.", {"audio_id": codigo}, "error")
+                report_error(
+                    "Falaê: falha ao remover a gravação.",
+                    {"audio_id": codigo, **armazenamento.diagnostico_s3(erro)},
+                    "error",
+                )
             else:
                 espera = timedelta(seconds=min(3600, 60 * 2 ** (tentativas - 1)))
                 pendente.update(proxima_tentativa_exclusao_em=timezone.now() + espera)

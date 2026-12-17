@@ -324,3 +324,38 @@ def test_erro_inesperado_ao_enfileirar(entrada, alerta):
     alerta.assert_called_once()
     assert alerta.call_args.args[1] == {"evento": entrada.pk, "operacao": "enfileirar", "erro": "KeyError"}
     assert "privado" not in str(alerta.call_args)
+
+
+@pytest.mark.parametrize("politica,esgotar", [(False, False), (True, False), (False, True)])
+def test_alerta_s3_identifica_operacao_sem_expor_a_resposta(entrada, api, alerta, politica, esgotar):
+    http = 503 if esgotar else 403 if politica else 400
+    operacao = "GetBucketPolicy" if politica else "PutObject"
+    codigo = "SlowDown" if esgotar else "AccessDenied" if politica else "XAmzContentSHA256Mismatch"
+    erro = ClientError(
+        {
+            "Error": {"Code": codigo, "Message": "privado", "Key": "privado"},
+            "ResponseMetadata": {"HTTPStatusCode": http, "HTTPHeaders": {"authorization": "privado"}},
+        },
+        operacao,
+    )
+    if politica:
+        causa = erro
+        erro = ErroPrivacidade("privado")
+        erro.__cause__ = causa
+    recepcao.receber.side_effect = erro
+    tarefa.processar(entrada.pk)
+    alerta.assert_called_once()
+    contexto = alerta.call_args.args[1]
+    assert contexto["evento"] == entrada.pk
+    assert contexto["s3"] == {"operacao": operacao, "http": http, "codigo": codigo}
+    assert "privado" not in str(alerta.call_args) + str(api.call_args)
+
+
+def test_alerta_s3_descarta_campos_inesperados(entrada, alerta):
+    recepcao.receber.side_effect = ClientError(
+        {"Error": {"Code": "https://privado/segredo"}, "ResponseMetadata": {"HTTPStatusCode": "privado"}},
+        "operacao/privada",
+    )
+    tarefa.processar(entrada.pk)
+    alerta.assert_called_once()
+    assert "privad" not in str(alerta.call_args) and "segredo" not in str(alerta.call_args)
