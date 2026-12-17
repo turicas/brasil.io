@@ -5,6 +5,8 @@
     <p class="falae-destaque">Você não está na lista de convidados do Falaê.</p>
     {% if not request.user.is_authenticated %}
       <p>Já recebeu um convite? <a href="{% url 'brasilio_auth:login' %}?next={% url 'falae:inicio' %}">Entre com sua conta do Brasil.IO</a> para verificar o acesso.</p>
+    {% elif participou %}
+      <p>Você ainda pode <a href="{% url 'falae:excluir_todos' %}">excluir suas gravações</a>.</p>
     {% endif %}
     <p>Precisa de ajuda? Escreva para <a href="mailto:contato@brasil.io?subject=Fala%C3%AA">contato@brasil.io</a> com o assunto "Falaê".</p>
   </div>

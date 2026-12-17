@@ -1,1 +1,1 @@
-from . import conversa, entrada, lembrete  # noqa: F401
+from . import audio, conversa, entrada, lembrete  # noqa: F401

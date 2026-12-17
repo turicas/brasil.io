@@ -704,3 +704,19 @@ def test_nao_envia_durante_pausa_do_piloto(agenda, fila, envio):
     Piloto.objects.update(pausado=True)
     assert lembrete.despachar() == 0
     assert not fila.count
+
+
+def test_rejeicao_nao_dispara_outro_convite_no_mesmo_periodo(agenda, fila, envio, relogio, admin_user):
+    from falae.audio.rejeicao import rejeitar
+
+    lembrete.despachar()
+    gravacao = baker.make(
+        Audio,
+        participante=agenda.participante,
+        perfil=agenda.participante.perfis.first(),
+        enviado_em=relogio() - timedelta(minutes=15),
+        estado=Audio.Estado.DISPONIVEL,
+    )
+    rejeitar(gravacao, admin_user, "Informações pessoais")
+    fila.executar()
+    envio.assert_not_called()

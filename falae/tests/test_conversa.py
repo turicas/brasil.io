@@ -16,8 +16,10 @@ import requests
 from django.core.management import CommandError, call_command
 from django.db import OperationalError, connection, connections
 from django.test import Client
+from django.test.utils import CaptureQueriesContext
 from django.urls import reverse
 from django.utils import timezone
+from model_bakery import baker
 from redis import Redis
 
 from falae import robo
@@ -780,6 +782,35 @@ def test_configuracao_sem_segredos(api, capsys):
         call_command("configurar_robo_falae", "--conferir")
     api.setup_webhook.assert_called_once_with("https://example.org" + url(), secret_token=SEGREDO)
     assert [item["command"] for item in api.set_commands.call_args.args[0]] == ["start", "ajuda"]
+
+
+def test_admin_restrito_cronologico_sem_consultas_por_linha(client):
+    equipe = baker.make("auth.User", is_active=True, is_staff=True)
+    endereco = reverse("admin:falae_eventotelegram_changelist")
+    client.force_login(equipe)
+    assert client.get(endereco).status_code == 403
+    equipe.is_superuser = True
+    equipe.save()
+    quantidades = []
+    for total in [1, 12]:
+        for _ in range(total):
+            EventoTelegram.objects.create(
+                tipo=EventoTelegram.Tipo.TEXTO,
+                id_usuario_telegram=USUARIO,
+                id_conversa_telegram=USUARIO,
+                enviado_em=timezone.now(),
+            )
+        with CaptureQueriesContext(connection) as consultas:
+            resposta = client.get(endereco, {"q": str(USUARIO)})
+        assert resposta.status_code == 200 and resposta.context["cl"].result_count == EventoTelegram.objects.count()
+        quantidades.append(len(consultas))
+    assert quantidades[0] == quantidades[1]
+    assert (
+        client.post(
+            reverse("admin:falae_eventotelegram_change", args=[EventoTelegram.objects.first().pk]), {}
+        ).status_code
+        == 403
+    )
 
 
 def test_citacao_da_api_sem_conteudo_anterior_e_sem_midia(fila, api):

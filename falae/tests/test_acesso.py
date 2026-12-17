@@ -96,7 +96,7 @@ def test_pausa_e_retomada(client):
     participante.usuario.groups.clear()
     assert not participante.pode_contribuir()
     client.force_login(participante.usuario)
-    assert AVISO in client.get("/falae/").content.decode()
+    assert reverse("falae:excluir_todos") in client.get("/falae/").content.decode()
 
 
 def dados_usuario(usuario):

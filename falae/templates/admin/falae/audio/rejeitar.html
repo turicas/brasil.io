@@ -1,0 +1,31 @@
+{% extends "admin/base_site.html" %}
+{% load static tempo_falae %}
+{% block extrastyle %}
+  {{ block.super }}
+  <link rel="stylesheet" href="{% static 'admin/css/forms.css' %}">
+{% endblock %}
+{% block breadcrumbs %}
+  <div class="breadcrumbs">
+    <a href="{% url 'admin:index' %}">Início</a> / <a href="{% url 'admin:falae_audio_changelist' %}">Áudios</a> / {{ title }}
+  </div>
+{% endblock %}
+{% block content %}
+  <p>Gravação de <strong>{{ gravacao.participante.usuario.get_username }}</strong>, enviada em
+    {{ gravacao.enviado_em|date:"d/m/Y H:i:s" }} ({{ gravacao.duracao_ms|duracao }}).</p>
+  <p>A gravação sairá dos totais e não poderá mais ser reproduzida pelo site. O arquivo continuará no armazenamento privado até que seja excluído.</p>
+  <form method="post">
+    {% csrf_token %}
+    <fieldset class="module">
+      <div class="form-row">
+        {{ form.motivo.errors }}
+        <div>{{ form.motivo.label_tag }}</div>
+        <p class="help" id="ajuda-motivo">{{ form.motivo.help_text }}</p>
+        {{ form.motivo }}
+      </div>
+    </fieldset>
+    <div class="submit-row">
+      <a href="{% url 'admin:falae_audio_change' gravacao.pk %}" class="closelink">Cancelar</a>
+      <input type="submit" class="default" value="Confirmar rejeição">
+    </div>
+  </form>
+{% endblock %}
