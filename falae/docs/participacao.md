@@ -59,3 +59,25 @@ pytest -q falae/tests/test_aceite.py -k 'ip_'
 ```
 
 Registre apenas totais por caminho: coincidências, recusas esperadas, bloqueios de acesso direto e divergências. Resolva toda divergência antes de abrir o piloto. Não use IPs reais em evidências ou arquivos de teste.
+
+## Privacidade da conversa
+
+Divulgue `/falae/privacidade-do-robo/` no BotFather. A página é pública e separada de `/falae/participacao/`, que exige convite inclusive depois do aceite. Para exclusão do histórico de suporte, siga as [orientações de suporte e remoção](telegram.md#suporte-e-remoção) e confirme o atendimento.
+
+## Painéis do Falaê
+
+### Minhas gravações
+
+Depois de vincular o Telegram, abra `/falae/` com a conta convidada. A página mostra o tempo total, o número de áudios disponíveis e em quantos dias houve envios. Os dias seguem o fuso indicado na tela, não o dos lembretes. O painel mostra o próximo marco de 30 minutos, 1 hora ou 10 horas. Não há limite de gravações.
+
+As gravações aparecem da mais recente para a mais antiga, 20 por página. Uma gravação marcada como "Fora da coleta" permanece na lista para exclusão, mas não pode ser ouvida e não conta nos totais ou na classificação. Para ouvir ou excluir uma delas, use os controles da gravação. Para excluir todas, use o link no fim da lista. Ao confirmar a exclusão, os áudios deixam de contar nos painéis, mesmo que a remoção dos arquivos ainda esteja na fila. A pausa na coleta ou a necessidade de renovar o aceite não impede ouvir e excluir gravações.
+
+### Painel geral
+
+Em `/falae/geral/`, a meta é coletiva: 10 horas. A barra para de crescer em 100%, mas o tempo e o percentual continuam aumentando. Entram na conta os áudios disponíveis. Uma pessoa que gravou com mais de uma UF de referência conta uma única vez no total de pessoas.
+
+O perfil guarda o país pelo código ISO 3166-1 alfa-2 e a UF pela sigla. Os painéis mostram o nome completo do estado ou "Fora do Brasil" quando a UF está vazia. A distribuição usa a referência de sotaque do perfil no momento do envio. Uma edição no perfil não muda a UF de gravações anteriores. O painel não exibe municípios, nomes de participantes nem classificações individuais.
+
+- Só aparecem localidades com pelo menos cinco pessoas distintas. Os envios com referência fora do país formam um grupo único, "Fora do Brasil".
+- Duas ou mais localidades pequenas podem aparecer juntas em "Outras localidades" se somarem ao menos cinco pessoas distintas. Quem aparece em duas dessas localidades conta uma vez para esse mínimo.
+- Se o agrupamento não for seguro, o painel também omite a linha visível com menor duração. Assim, subtrair as linhas do total não revela o valor omitido. Se não sobrar nenhuma linha, só aparecem os totais gerais.

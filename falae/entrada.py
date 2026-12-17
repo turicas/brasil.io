@@ -28,6 +28,10 @@ def inicio(request):
         participou = usuario.is_authenticated and usuario.is_active and hasattr(usuario, "participante_falae")
         return render(request, "falae/restrito.html", {"participou": participou})
     participante = getattr(usuario, "participante_falae", None)
+    if getattr(participante, "vinculo", None):
+        from falae.painel import individual
+
+        return individual(request)
     etapa = "maioridade"
     form = None
     if Piloto.atual().pausado:

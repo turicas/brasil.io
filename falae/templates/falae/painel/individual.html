@@ -1,0 +1,46 @@
+{% extends "falae/painel/base.html" %}
+{% load l10n %}
+
+{% block titulo_painel %}Minhas gravações{% endblock %}
+{% block atalhos %}
+  <a class="btn indigo darken-2" href="{% url 'falae:geral' %}">Painel geral</a>
+  <a href="{% url 'falae:perfil' %}">Perfil de fala</a>
+  <a href="{% url 'falae:lembretes' %}">Lembretes</a>
+  {% if not renovar %}<a href="{% url 'falae:participacao' %}">Como participar do Falaê</a>{% endif %}
+{% endblock %}
+{% block indicador %}
+  <div><dt>Dias de contribuição</dt><dd>{{ totais.dias }}</dd></div>
+{% endblock %}
+{% block marco %}
+  {% if marco %}
+    <p>Próximo marco: <strong>{{ marco }}</strong> de gravação. Contribua no seu ritmo.</p>
+  {% else %}
+    <p>Você já chegou a <strong>10 horas</strong> de gravação! Não há limite de contribuições.</p>
+  {% endif %}
+{% endblock %}
+{% block detalhe %}
+  <section class="falae-painel" id="gravacoes">
+    <h2>Áudios enviados</h2>
+    {% if pagina.paginator.count %}
+      <p>Do mais recente para o mais antigo. Dias e horários no fuso {{ fuso }}.</p>
+      {% include "falae/_gravacoes.html" %}
+      {% if pagina.has_other_pages %}
+        <div class="falae-paginas" role="navigation" aria-label="Páginas de gravações">
+          {% if pagina.has_previous %}
+            <a href="?pagina={{ pagina.previous_page_number|unlocalize }}#gravacoes" rel="prev">Mais recentes</a>
+          {% endif %}
+          <span aria-current="page">Página {{ pagina.number }} de {{ pagina.paginator.num_pages }}</span>
+          {% if pagina.has_next %}
+            <a href="?pagina={{ pagina.next_page_number|unlocalize }}#gravacoes" rel="next">Mais antigas</a>
+          {% endif %}
+        </div>
+      {% endif %}
+      <p><a class="falae-excluir-tudo" href="{% url 'falae:excluir_todos' %}?pagina={{ pagina.number|unlocalize }}">Excluir todas as gravações</a></p>
+    {% else %}
+      <p>Você ainda não tem gravações disponíveis.</p>
+      {% if not pausado and not renovar %}
+        <p>Envie uma mensagem de voz de 30 segundos a 3 minutos para o robô no Telegram. Depois da confirmação, ela aparece aqui.</p>
+      {% endif %}
+    {% endif %}
+  </section>
+{% endblock %}
