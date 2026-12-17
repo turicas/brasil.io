@@ -66,6 +66,8 @@ def test_rejeicao_preserva_arquivo_e_retira_dos_paineis(audio, admin_client, adm
     assert reverse("falae:excluir", args=[audio.pk]) in individual.content.decode()
     assert reverse("falae:excluir_todos") in individual.content.decode()
     assert client.get("/falae/geral/").context["totais"]["audios"] == 0
+    estatisticas = admin_client.get(reverse("admin:falae-estatisticas")).context
+    assert estatisticas["totais"]["duracao_ms"] == 0 and not estatisticas["classificacao"]
     assert exclusao.recuperar() == 0
     remover.assert_not_called()
 

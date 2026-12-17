@@ -81,3 +81,19 @@ O perfil guarda o país pelo código ISO 3166-1 alfa-2 e a UF pela sigla. Os pai
 - Só aparecem localidades com pelo menos cinco pessoas distintas. Os envios com referência fora do país formam um grupo único, "Fora do Brasil".
 - Duas ou mais localidades pequenas podem aparecer juntas em "Outras localidades" se somarem ao menos cinco pessoas distintas. Quem aparece em duas dessas localidades conta uma vez para esse mínimo.
 - Se o agrupamento não for seguro, o painel também omite a linha visível com menor duração. Assim, subtrair as linhas do total não revela o valor omitido. Se não sobrar nenhuma linha, só aparecem os totais gerais.
+
+### Consultas no Admin
+
+Só superusuários podem consultar os dados do Falaê. Em "Áudios", pesquise pelo nome de usuário no Brasil.IO ou pelo ID do participante ou do Telegram. Os filtros de sexo, ano de nascimento, país e UF usam o perfil da época do envio. Para comparar versões, abra "Perfis de fala" e pesquise pelo nome de usuário.
+
+Em "Vínculos", localize a conta pelo nome de usuário ou pelo ID da conversa ou do usuário no Telegram. Em "Histórico de conversas", esses dois IDs também funcionam. Para localizar uma mensagem específica, informe o ID da conversa e o da mensagem separados por espaço. O ID da mensagem só é único dentro da conversa. Para distinguir edições, pesquise pelo ID da atualização. Não cole códigos nem links de vinculação na busca.
+
+### Estatísticas no Admin
+
+Como superusuário, abra a listagem de participantes e clique em "Estatísticas do Falaê". Por padrão, a página considera todo o período. Os atalhos de 7, 30 e 90 dias consideram os envios a partir do mesmo horário de hoje no início do intervalo, no fuso indicado na página.
+
+- A classificação considera somente quem tem áudio disponível no período. Durações iguais em milissegundos recebem a mesma posição. O nome de usuário abre o cadastro do participante e o link de gravações abre a lista de áudios dessa pessoa, sem o filtro de período.
+- A adesão usa como denominador as contas ativas do grupo Falaê, inclusive as que nunca abriram a página. Expanda "Ver contas" para identificar quem ainda não chegou a cada etapa. "Com aceite" inclui quem já aceitou alguma versão, mesmo com renovação pendente.
+- Nas tabelas de distribuição, "Pessoas" considera o perfil atual de cada convidado ativo. Áudios e duração seguem o perfil associado a cada envio. Uma pessoa que mudou a referência de PE para BA aparece em BA, mas o tempo que gravou antes da mudança continua em PE.
+
+O período não altera a adesão nem a coluna "Pessoas". "UFs representadas" considera somente UFs brasileiras com gravações disponíveis no período.

@@ -4,6 +4,10 @@ from datetime import timezone as fuso
 from itertools import count
 
 import pytest
+from django.contrib.auth import get_user_model
+from django.contrib.auth.models import Group
+from django.db import connection
+from django.test.utils import CaptureQueriesContext
 from django.urls import reverse
 from django.utils import timezone
 from model_bakery import baker
@@ -222,3 +226,162 @@ def test_meta_ultrapassada_nao_altera_total(navegador, titular):
     assert duracao(37000000) in resposta.content.decode()
     assert resposta.context["progresso"] == 100
     assert "102,77%" in resposta.content.decode()
+
+
+@pytest.fixture
+def gestor(navegador):
+    usuario = baker.make(get_user_model(), is_active=True, is_staff=True, is_superuser=True)
+    navegador.force_login(usuario)
+    return navegador
+
+
+def test_estatisticas_apenas_superusuario(gestor):
+    url = reverse("admin:falae-estatisticas")
+    lista = gestor.get(reverse("admin:falae_participante_changelist"))
+    assert url in lista.content.decode()
+    assert gestor.get(url).status_code == 200
+    equipe = baker.make(get_user_model(), is_active=True, is_staff=True, is_superuser=False)
+    gestor.force_login(equipe)
+    assert gestor.get(url).status_code == 403
+
+
+def test_estatisticas_vazias(gestor):
+    resposta = gestor.get(reverse("admin:falae-estatisticas"))
+    html = resposta.content.decode()
+    assert "Estatísticas do Falaê" in html
+    assert "Nenhuma conta ativa" in html
+    assert "Nenhuma gravação" in html
+
+
+def test_adesao_desde_o_convite_sem_duplicar_perfis(gestor):
+    pessoa = participante_ativo()
+    vincular(pessoa)
+    gravar(perfil(pessoa), quando=timezone.now() - timedelta(days=31))
+    segunda = participante_ativo()
+    grupo = Group.objects.get(name="Falaê")
+    grupo.user_set.add(baker.make(get_user_model(), username="semperfil", is_active=True))
+    grupo.user_set.add(baker.make(get_user_model(), username="desativada", is_active=False))
+    resposta = gestor.get(reverse("admin:falae-estatisticas"), {"dias": 7})
+    assert [etapa["quantidade"] for etapa in resposta.context["etapas"]] == [3, 2, 2, 1, 1]
+    html = resposta.content.decode()
+    assert "semperfil" in html and segunda.usuario.username in html
+    assert "desativada" not in html and "33,3%" in html
+    assert not resposta.context["classificacao"]
+
+
+def test_classificacao_desempate_e_filtro_de_envio(gestor):
+    url = reverse("admin:falae-estatisticas")
+    for nome, ms in [("bia", 90000), ("ana", 90000), ("caio", 60000), ("iza", 0)]:
+        pessoa = participante_ativo()
+        pessoa.usuario.username = nome
+        pessoa.usuario.save(update_fields=["username"])
+        versao = perfil(pessoa)
+        if ms:
+            gravar(versao, ms)
+        else:
+            indisponibilizar(gravar(versao))
+        if nome == "caio":
+            gravar(versao, 120000, timezone.now() - timedelta(days=10))
+            codigo = pessoa.pk
+    for dias in ("", "invalido", "30", "90", "7"):
+        resposta = gestor.get(url, {"dias": dias})
+        linhas = resposta.context["classificacao"]
+        assert [linha["usuario"] for linha in linhas] == (
+            ["ana", "bia", "caio"] if dias == "7" else ["caio", "ana", "bia"]
+        )
+        assert [linha["posicao"] for linha in linhas] == ([1, 1, 3] if dias == "7" else [1, 2, 2])
+        html = resposta.content.decode()
+        assert "America/Sao_Paulo" in html
+        assert reverse("admin:falae_participante_change", args=[codigo]) in html
+        assert f"{reverse('admin:falae_audio_changelist')}?participante__id__exact={codigo}" in html
+        if dias != "7":
+            assert linhas[0]["dias"] == 2 and linhas[0]["audios"] == 2
+            assert linhas[0]["duracao_ms"] == 180000
+
+
+def test_demografia_separa_perfil_atual_e_gravacoes_sem_cruzamento(gestor):
+    pessoa = participante_ativo()
+    antigo = perfil(pessoa, "PI", 1990, 1)
+    gravar(antigo, 90000)
+    gravar(antigo, 60000)
+    atual = perfil(pessoa, "", 1987, 2)
+    gravar(atual)
+    resposta = gestor.get(reverse("admin:falae-estatisticas"))
+    assert resposta.context["totais"] == {"pessoas": 1, "ufs": 1, "audios": 3, "duracao_ms": 210000}
+    distribuicoes = resposta.context["distribuicoes"]
+    assert len(distribuicoes) == 4
+    for distribuicao in distribuicoes:
+        assert len(distribuicao["linhas"]) == 2
+        assert {(linha["pessoas"], linha["audios"], linha["duracao_ms"]) for linha in distribuicao["linhas"]} == {
+            (1, 1, 60000),
+            (0, 2, 150000),
+        }
+    html = resposta.content.decode()
+    for valor in ("Piauí", "Fora do Brasil", "Feminino", "Masculino", "1987", "1990"):
+        assert valor in html
+    assert "Local sigiloso" not in html
+
+
+def test_consultas_constantes(navegador, titular):
+    titular.usuario.is_staff = True
+    titular.usuario.is_superuser = True
+    titular.usuario.save(update_fields=["is_staff", "is_superuser"])
+    versao = perfil(titular)
+    gravar(versao)
+    rotas = ["falae:inicio", "falae:geral", "admin:falae-estatisticas", "admin:falae_participante_changelist"]
+
+    def consultas(nome):
+        url = reverse(nome)
+        with CaptureQueriesContext(connection) as captura:
+            resposta = navegador.get(url)
+            assert resposta.status_code == 200
+        return len(captura)
+
+    for nome in rotas:
+        consultas(nome)
+    poucas = {nome: consultas(nome) for nome in rotas}
+    for _ in range(6):
+        gravar(versao)
+        outra = participante_ativo()
+        vincular(outra)
+        gravar(perfil(outra))
+    muitas = {nome: consultas(nome) for nome in rotas}
+    assert muitas == poucas
+
+
+def test_link_admin_nao_formata_identificador_com_milhar(gestor):
+    pessoa = baker.make("falae.Participante", pk=1234567)
+    versao = baker.make(
+        Perfil,
+        participante=pessoa,
+        versao=1,
+        pais="BR",
+        uf="AM",
+        ano_nascimento=1998,
+        sexo=1,
+    )
+    gravar(versao)
+    resposta = gestor.get(reverse("admin:falae-estatisticas"))
+    assert f'?participante__id__exact={pessoa.pk}"' in resposta.content.decode()
+
+
+def test_painel_geral_vazio_e_progresso_fracionario(navegador, titular):
+    url = reverse("falae:geral")
+    resposta = navegador.get(url)
+    assert resposta.context["totais"] == {"audios": 0, "pessoas": 0, "duracao_ms": 0}
+    assert resposta.context["progresso"] == 0
+    assert "cinco pessoas" in resposta.content.decode()
+    gravar(perfil(titular), 36000)
+    resposta = navegador.get(url)
+    assert 'value="0.1"' in resposta.content.decode()
+    assert "0,1%" in resposta.content.decode()
+
+
+def test_admin_abre_gravacoes_da_pessoa(gestor):
+    pessoa = participante_ativo()
+    audio = gravar(perfil(pessoa))
+    gravar(perfil(participante_ativo()))
+    url = reverse("admin:falae_audio_changelist")
+    resposta = gestor.get(url, {"participante__id__exact": pessoa.pk})
+    assert resposta.status_code == 200
+    assert list(resposta.context["cl"].result_list) == [audio]

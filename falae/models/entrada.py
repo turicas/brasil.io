@@ -163,7 +163,10 @@ class Participante(models.Model):
         ordering = ("-ingresso_em", "-pk")
 
     def __str__(self):
-        return str(self.usuario)
+        usuario = self._meta.get_field("usuario").get_cached_value(self, default=None)
+        if usuario is not None and usuario.USERNAME_FIELD not in usuario.get_deferred_fields():
+            return usuario.get_username()
+        return f"Participante {self.pk}"
 
     def aceite_valido(self) -> bool:
         obrigatoria = CondicoesParticipacao.objects.filter(publicada_em__isnull=False, exige_aceite=True).first()
