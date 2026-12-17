@@ -1,0 +1,209 @@
+from contextlib import nullcontext
+
+import pytest
+from cachalot.api import cachalot_disabled
+from django.contrib.auth.models import Group, Permission, User
+from django.core.cache import cache
+from django.db import connection
+from django.test.utils import CaptureQueriesContext
+from django.urls import reverse
+from model_bakery import baker
+
+from falae.acesso import esta_convidado
+from falae.models import Participante, Piloto
+from falae.tests.apoio import abrir_piloto, convidar, participante_ativo
+
+pytestmark = pytest.mark.django_db
+AVISO = "Você não está na lista de convidados do Falaê."
+
+
+@pytest.fixture(autouse=True)
+def navegador(client):
+    client.defaults["HTTP_USER_AGENT"] = "Navegador"
+
+
+@pytest.mark.parametrize("caminho", ["/falae", "/falae/"])
+def test_visitante(client, caminho):
+    pilotos_antes = Piloto.objects.count()
+    with CaptureQueriesContext(connection) as consultas:
+        resposta = client.get(caminho)
+    assert resposta.status_code == 200
+    pagina = resposta.content.decode()
+    assert AVISO in pagina and "Já recebeu um convite?" in pagina
+    assert reverse("brasilio_auth:login") + "?next=/falae/" in pagina
+    assert "<form" not in pagina and "Como participar" not in pagina
+    assert "no-store" in resposta["Cache-Control"]
+    assert not any("auth_group" in item["sql"] for item in consultas)
+    assert Piloto.objects.count() == pilotos_antes
+
+
+def test_sem_convite_nao_acessa_rotas(client):
+    abrir_piloto()
+    usuario = baker.make(User, is_staff=True, is_superuser=True)
+    client.force_login(usuario)
+    pagina = client.get("/falae/").content.decode()
+    assert AVISO in pagina and "Já recebeu" not in pagina and "<form" not in pagina
+    assert "/falae/audios/excluir/" not in pagina
+    assert not Participante.objects.exists()
+    convidar(usuario)
+    usuario.is_active = False
+    usuario.save()
+    assert not esta_convidado(usuario)
+    assert AVISO in client.get("/falae/").content.decode()
+
+
+def test_menu_com_cache_aquecido(client, settings):
+    settings.CACHES = {"default": {"BACKEND": "django.core.cache.backends.locmem.LocMemCache"}}
+    cache.clear()
+    usuario = baker.make(User)
+    client.force_login(usuario)
+    link = 'href="/falae/"'
+    assert link not in client.get("/colabore/").content.decode()
+    convidar(usuario)
+    with CaptureQueriesContext(connection) as consultas:
+        resposta = client.get("/falae/")
+    assert sum("auth_group" in item["sql"] for item in consultas) == 1
+    assert resposta.content.decode().count(link) == 2
+    assert client.get("/colabore/").content.decode().count(link) == 2
+    usuario.groups.clear()
+    assert link not in client.get("/colabore/").content.decode()
+    assert AVISO in client.get("/falae/").content.decode()
+
+
+def dados_usuario(usuario):
+    return {"username": usuario.username, "is_active": "on", "date_joined_0": "2020-01-01", "date_joined_1": "12:00:00"}
+
+
+@pytest.fixture
+def equipe_admin(client):
+    equipe = baker.make(User, is_staff=True)
+    equipe.user_permissions.add(*Permission.objects.filter(content_type__app_label="auth"))
+    client.force_login(equipe)
+
+
+@pytest.mark.parametrize("conta", ["convidado", "participante_sem_convite", "superusuario"])
+def test_equipe_nao_redefine_senha_de_conta_protegida(client, conta):
+    equipe = baker.make(User, is_staff=True)
+    equipe.user_permissions.add(Permission.objects.get(content_type__app_label="auth", codename="change_user"))
+    client.force_login(equipe)
+    usuario = baker.make(User, is_superuser=conta == "superusuario")
+    if conta == "convidado":
+        convidar(usuario)
+    elif conta == "participante_sem_convite":
+        participante_ativo(usuario)
+        usuario.groups.clear()
+    senha_anterior = usuario.password
+    url = reverse("admin:auth_user_password_change", args=[usuario.pk])
+    dados = {"password1": "Caju-azul-351!", "password2": "Caju-azul-351!"}
+    assert client.post(url, dados).status_code == 403
+    assert client.get(url).status_code == 403
+    usuario.refresh_from_db()
+    assert usuario.password == senha_anterior
+    assert client.post(reverse("admin:auth_user_change", args=[usuario.pk]), dados_usuario(usuario)).status_code == 403
+    client.force_login(baker.make(User, is_staff=True, is_superuser=True))
+    assert client.post(url, dados).status_code == 302
+    usuario.refresh_from_db()
+    assert usuario.check_password(dados["password1"])
+
+
+def test_equipe_nao_exclui_participante_sem_convite(client, equipe_admin):
+    usuario = participante_ativo().usuario
+    usuario.groups.clear()
+    assert client.post(reverse("admin:auth_user_delete", args=[usuario.pk]), {"post": "yes"}).status_code == 403
+    resposta = client.post(
+        reverse("admin:auth_user_changelist"), {"action": "delete_selected", "_selected_action": [usuario.pk]}
+    )
+    assert User._meta.verbose_name in resposta.context["perms_lacking"]
+
+
+@pytest.mark.parametrize("modelo", [User, Group])
+def test_admin_exclusao_em_massa_e_listagem_sem_consultas_por_item(client, equipe_admin, modelo, settings):
+    url = reverse(f"admin:auth_{modelo._meta.model_name}_changelist")
+    comum = baker.make(modelo)
+    convidado = baker.make(User)
+    convidar(convidado)
+    protegido = convidado if modelo == User else convidado.groups.get()
+    dados = {"action": "delete_selected", "_selected_action": [protegido.pk, comum.pk]}
+    assert client.post(url, {**dados, "post": "yes"}).status_code == 403
+    assert modelo.objects.filter(pk__in=dados["_selected_action"]).count() == 2
+
+    def consultas():
+        with CaptureQueriesContext(connection) as listagem:
+            assert client.get(url).status_code == 200
+        with CaptureQueriesContext(connection) as exclusao:
+            assert client.post(url, dados).status_code == 200
+        return len(listagem), len(exclusao)
+
+    # Medir consultas por item sem comparar uma leitura em cache com outra após a invalidação.
+    with cachalot_disabled() if settings.CACHALOT_ENABLED else nullcontext():
+        consultas()
+        poucas = consultas()
+        dados["_selected_action"].extend(objeto.pk for objeto in baker.make(modelo, _quantity=4))
+        muitas = consultas()
+    assert muitas == poucas
+    dados.update(_selected_action=[comum.pk], post="yes")
+    assert client.post(url, dados).status_code == 302
+    assert not modelo.objects.filter(pk=comum.pk).exists()
+
+
+def test_admin_protege_convite_e_grupo(client, equipe_admin):
+    usuario = baker.make(User)
+    grupo, _ = Group.objects.get_or_create(name="Falaê")
+    url = reverse("admin:auth_user_change", args=[usuario.pk])
+    client.post(url, {**dados_usuario(usuario), "groups": [grupo.pk], "is_superuser": "on"})
+    usuario.refresh_from_db()
+    assert not esta_convidado(usuario) and not usuario.is_superuser
+    convidar(usuario)
+    client.post(url, dados_usuario(usuario))
+    assert esta_convidado(usuario)
+    client.post(reverse("admin:auth_group_change", args=[grupo.pk]), {"name": "Outro"})
+    client.post(reverse("admin:auth_group_delete", args=[grupo.pk]), {"post": "yes"})
+    assert esta_convidado(usuario)
+    client.force_login(baker.make(User, is_staff=True, is_superuser=True))
+    assert client.post(url, dados_usuario(usuario)).status_code == 302
+    assert not esta_convidado(usuario)
+    assert client.post(url, {**dados_usuario(usuario), "groups": [grupo.pk]}).status_code == 302
+    assert esta_convidado(usuario)
+
+
+def test_autorizacao_de_tarefa_usa_estado_atual_da_conta():
+    participante = participante_ativo()
+    User.objects.filter(pk=participante.usuario_id).update(is_active=False)
+    assert not participante.pode_contribuir()
+
+
+def test_equipe_nao_cria_grupo_reservado(client, equipe_admin):
+    Group.objects.filter(name="Falaê").delete()
+    url = reverse("admin:auth_group_add")
+    assert client.post(url, {"name": "Falaê"}).status_code == 200
+    assert not Group.objects.filter(name="Falaê").exists()
+    assert client.post(url, {"name": "Outro"}).status_code == 302
+    outro = Group.objects.get(name="Outro")
+    client.post(reverse("admin:auth_group_change", args=[outro.pk]), {"name": "Falaê"})
+    outro.refresh_from_db()
+    assert outro.name == "Outro"
+
+
+def test_admin_preserva_edicao_de_usuario_fora_do_grupo(client, equipe_admin):
+    usuario = baker.make(User)
+    grupo = Group.objects.create(name="Grupo comum")
+    url = reverse("admin:auth_user_change", args=[usuario.pk])
+    assert client.post(url, {**dados_usuario(usuario), "groups": [grupo.pk], "is_superuser": "on"}).status_code == 302
+    usuario.refresh_from_db()
+    assert not usuario.is_superuser and usuario.groups.get() == grupo
+    url = reverse("admin:auth_user_password_change", args=[usuario.pk])
+    dados = {"password1": "Caju-azul-351!", "password2": "Caju-azul-351!"}
+    assert client.post(url, dados).status_code == 302
+    usuario.refresh_from_db()
+    assert usuario.check_password(dados["password1"])
+
+
+@pytest.mark.parametrize("caminho", ["/home/", "/colabore/"])
+def test_menu_e_rodape_principais(client, caminho):
+    html = client.get(caminho).content.decode()
+    assert "Receba nossas novidades" in html and "Falaê" not in html
+    usuario = baker.make(User)
+    convidar(usuario)
+    client.force_login(usuario)
+    html = client.get(caminho).content.decode()
+    assert "Receba nossas novidades" in html and html.count(">Falaê</a>") == 2

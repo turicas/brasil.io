@@ -1,0 +1,127 @@
+.falae {
+  --texto: #212e43;
+  --titulo: #1a285e;
+  --destaque: #35476b;
+  --link: #273e9a;
+  --erro: #8e2919;
+  --fundo: #fff;
+  --fundo-aviso: #eef3ff;
+  --fundo-erro: #fff0ed;
+  --borda: #d3dbea;
+  --borda-campo: #687490;
+  --barra: #006b60;
+  --trilho: #dfebe9;
+  --foco: #1552bd;
+  --raio: .45rem;
+  --raio-painel: 1rem;
+  --alvo: 44px;
+
+  color: var(--texto);
+  font-size: 1.08rem;
+  line-height: 1.65;
+  margin: clamp(1.5rem, 4vw, 4rem) 0 4rem;
+  overflow-wrap: anywhere;
+}
+
+.falae h1, .falae h2, .falae h3 {
+  color: var(--titulo);
+  font-weight: 600;
+  line-height: 1.22;
+  margin: 1.4em 0 .6em;
+}
+.falae h1 { font-size: clamp(2.1rem, 4vw, 3.2rem); margin-top: 0; }
+.falae h2 { font-size: clamp(1.4rem, 2.7vw, 1.85rem); }
+.falae h3 { font-size: 1.28rem; }
+.falae a:where(:not(.btn, .btn-small, .btn-large)) {
+  color: var(--link);
+  text-decoration: underline;
+  text-underline-offset: .16em;
+}
+.falae a:hover { text-decoration-thickness: .16em; }
+.falae :focus-visible,
+.falae input:focus-within,
+.falae audio:focus-within,
+.falae [type=checkbox]:focus-visible + span {
+  outline: 3px solid var(--foco);
+  outline-offset: 3px;
+}
+.falae :is(.btn, .btn-small, .btn-large, .btn-flat) {
+  font-size: 1rem;
+  text-transform: none;
+  white-space: normal;
+  height: auto;
+  max-width: 100%;
+  min-height: var(--alvo);
+  padding: .75rem 1.3rem;
+  letter-spacing: normal;
+  line-height: 1.5;
+  border-radius: var(--raio);
+}
+.falae-leitura { max-width: 48rem; margin-inline: auto; }
+.falae-destaque { font-size: 1.2rem; color: var(--destaque); }
+.falae-painel {
+  background: var(--fundo);
+  padding: clamp(1rem, 3vw, 2rem);
+  border: 1px solid var(--borda);
+  border-radius: var(--raio-painel);
+  box-shadow: 0 .25rem 1rem #122c6810;
+  margin: 1.5rem 0;
+  min-width: 0;
+}
+.falae-painel > :first-child { margin-top: 0; }
+.falae-painel > :last-child { margin-bottom: 0; }
+.falae-grade {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(17rem, 100%), 1fr));
+  gap: 1rem;
+}
+.falae-grade > * { min-width: 0; }
+.falae-linha { grid-column: 1 / -1; }
+.falae-acoes { display: flex; gap: 1rem; align-items: center; flex-wrap: wrap; }
+.falae-acoes a, .falae-paginas a, .falae p > a:only-child:not([href^="mailto:"]) {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--alvo);
+}
+.falae-aviso {
+  padding: 1rem 1.25rem;
+  margin: 1rem 0;
+  border-left: .35rem solid var(--link);
+  background: var(--fundo-aviso);
+  color: var(--titulo);
+  border-radius: var(--raio);
+}
+.falae-aviso.error { background: var(--fundo-erro); border-color: var(--erro); }
+.falae .error, .falae .errorlist { color: var(--erro); font-weight: 500; }
+.falae .errorlist { margin: .3rem 0; }
+.falae label, .falae [type=checkbox] + span:not(.lever) {
+  display: inline-block;
+  color: inherit;
+  font-size: 1rem;
+  height: auto;
+}
+.falae label:has([type=checkbox]) {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--alvo);
+  cursor: pointer;
+}
+.falae [type=checkbox]:checked + span:not(.lever)::before { border-color: transparent var(--link) var(--link) transparent; }
+.falae-campo label { margin: 0 0 .35rem; font-weight: 500; }
+.falae :is(input[type=text], input[type=time], select.browser-default) {
+  border: 1px solid var(--borda-campo);
+  border-radius: var(--raio);
+  padding: .6rem .75rem;
+  color: inherit;
+  font-size: 1rem;
+  background: var(--fundo);
+  box-sizing: border-box;
+  width: 100%;
+  min-height: var(--alvo);
+  height: 3.15rem;
+}
+.falae .falae-campo select.browser-default:disabled { background: var(--fundo-aviso); opacity: 1; }
+.falae .falae-campo input[type=text] { margin: 0; }
+.falae-combinados { padding-left: 1.5rem; }
+.falae-combinados li { padding-left: .25rem; margin-bottom: .8rem; }
+.falae-combinados li::marker { color: var(--link); }
