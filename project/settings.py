@@ -164,6 +164,8 @@ CSV_EXPORT_MAX_ROWS = config("CSV_EXPORT_MAX_ROWS", default=10_000, cast=int)
 # Caching
 CACHE_INTERVAL = 900  # 15 minutes
 CACHALOT_CACHE = "default"
+CACHALOT_UNCACHABLE_TABLES = ("django_migrations", "auth_user_groups")
+CACHALOT_UNCACHABLE_APPS = ("falae",)
 CACHALOT_ENABLED = config("CACHE_ENABLED", cast=bool, default=True)
 CACHALOT_TIMEOUT = CACHE_INTERVAL
 CACHE_MIDDLEWARE_ALIAS = "default"
