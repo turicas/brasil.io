@@ -17,6 +17,19 @@ def configurar(settings):
     settings.BLOCKED_WEB_AGENTS = ["bloqueado"]
 
 
+@pytest.mark.parametrize("status", [200, 400, 404, 429, 503])
+def test_trafego_nao_copia_dados_livres(status, monkeypatch):
+    monkeypatch.setattr("traffic_control.logging.sensivel", lambda texto: False)
+    pedido = RequestFactory().post(
+        CAMINHO + "?chave=parametro-privado", HTTP_AUTHORIZATION="cabecalho-privado", HTTP_REFERER=CAMINHO
+    )
+    dados = format_request(pedido, status)
+    assert pedido.path == CAMINHO
+    assert dados["path"].startswith("/falae/webhook/telegram/")
+    assert dados["response_status_code"] == status
+    assert SEGREDO not in str(dados) and "privado" not in str(dados)
+
+
 def test_token_incorreto_na_fila_e_no_registro_persistido():
     caminho = CAMINHO + "outro-valor/"
     pedido = RequestFactory().get(caminho, HTTP_CF_CONNECTING_IP="192.0.2.1")
@@ -52,6 +65,43 @@ def test_protege_cabecalho_e_bot_api_em_outra_rota():
     assert dict(dados["headers"]).get("User-Agent") == "teste"
     assert "segredo-incorreto" not in str(dados)
     assert "arquivo-privado" not in str(dados) and "456:outro" not in str(dados)
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize("agente,status", [("teste", 200), ("", 200), ("bloqueado", 429)])
+def test_controle_de_trafego(client, agente, status):
+    tamanho = len(blocked_requests)
+    resposta = client.post(
+        CAMINHO,
+        {"update_id": 1, "poll": {}},
+        content_type="application/json",
+        HTTP_USER_AGENT=agente,
+        HTTP_CF_CONNECTING_IP="192.0.2.1",
+        HTTP_X_TELEGRAM_BOT_API_SECRET_TOKEN=SEGREDO,
+    )
+    assert resposta.status_code == status
+    assert tamanho == len(blocked_requests)
+
+
+def test_webhook_sem_agente_exige_segredo(client):
+    assert client.post(CAMINHO, "invalido", content_type="application/json").status_code == 404
+
+
+def test_webhook_bloqueado_nao_penaliza_ip(client):
+    tamanho = len(blocked_requests)
+    assert client.get(CAMINHO, HTTP_CF_CONNECTING_IP="192.0.2.1").status_code == 429
+    pedido = RequestFactory().post(CAMINHO, HTTP_CF_CONNECTING_IP="192.0.2.1")
+    log_blocked_request(pedido, 429)
+    assert tamanho == len(blocked_requests)
+
+
+@pytest.mark.parametrize("caminho", ["/", CAMINHO[:-1], CAMINHO + "/", CAMINHO + "extra/"])
+def test_post_sem_agente_continua_bloqueado_fora_da_rota(client, caminho):
+    resposta = client.post(caminho, HTTP_X_TELEGRAM_BOT_API_SECRET_TOKEN=SEGREDO, HTTP_CF_CONNECTING_IP="192.0.2.1")
+    assert resposta.status_code == 429
+    dados = blocked_requests.lpop()
+    assert SEGREDO not in str(dados)
+    assert BlockedRequest.from_request_data(dados).source_ip == "192.0.2.1"
 
 
 def test_contexto_do_timeout():

@@ -154,7 +154,7 @@ class ConversaTelegram(models.Model):
         "Exclusão integral pendente",
         default=False,
         null=False,
-        help_text="Impede o registro de novas mensagens durante a remoção dos dados pessoais.",
+        help_text="Suspende o processamento das mensagens até concluir a exclusão dos dados da conversa.",
     )
     bloqueado = models.BooleanField(
         "Robô bloqueado",
@@ -185,6 +185,7 @@ class Resultado(models.IntegerChoices):
     SUPRIMIDO = 10, "Resposta suprimida"
     FALHA = 11, "Falha definitiva"
     REPETIR = 12, "Falha temporária"
+    PREVIA = 13, "Prévia de homologação"
 
 
 class Direcao(models.IntegerChoices):
@@ -233,10 +234,10 @@ class EventoTelegram(models.Model):
     Tipo = Tipo
 
     id_usuario_telegram = models.BigIntegerField(
-        "ID no Telegram", null=False, help_text="Identificador numérico da pessoa que interagiu com o robô."
+        "ID no Telegram", null=True, help_text="Identificador da pessoa, quando informado pelo Telegram."
     )
     id_conversa_telegram = models.BigIntegerField(
-        "ID da conversa", null=False, help_text="Identifica a conversa privada em que ocorreu a interação."
+        "ID da conversa", null=True, help_text="Identifica a conversa, o grupo ou o canal, quando disponível."
     )
     id_mensagem_telegram = models.BigIntegerField(
         "ID da mensagem", null=True, help_text="Identifica a mensagem dentro da conversa no Telegram."
