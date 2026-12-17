@@ -1,0 +1,19 @@
+.agenda-falae fieldset {
+  min-width: 0;
+  border: 1px solid var(--borda-campo);
+  margin: 1.5rem 0;
+  padding: 1rem;
+}
+.agenda-falae label, .agenda-falae legend {
+  display: block;
+  margin: .5rem 0;
+}
+.agenda-falae legend { font-weight: 600; }
+.agenda-falae .dias, .agenda-falae .periodos {
+  display: grid;
+  gap: .5rem;
+  grid-template-columns: repeat(auto-fit, minmax(min(8rem, 100%), 1fr));
+}
+.agenda-falae .periodos { grid-template-columns: repeat(auto-fit, minmax(min(15rem, 100%), 1fr)); }
+.agenda-falae .dias label { margin: 0; }
+.agenda-falae [role=alert] { color: var(--erro); }

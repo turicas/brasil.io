@@ -1,0 +1,65 @@
+{% extends "falae/base.html" %}
+{% load static %}
+{% block extra_css %}
+  {{ block.super }}
+  <link rel="stylesheet" href="{% static 'falae/lembrete.css' %}">
+{% endblock %}
+{% block falae %}
+  <h1>Lembretes pelo Telegram</h1>
+  <p class="falae-destaque">Você pode enviar áudios a qualquer hora, mesmo com os lembretes desativados.</p>
+  {% if bloqueado %}
+    <p class="falae-aviso">
+      Para voltar a receber lembretes, desbloqueie o robô no Telegram, envie /start e reative os lembretes aqui.
+    </p>
+  {% elif not ativa %}
+    <p class="falae-aviso">
+      Os lembretes estão desativados. Para voltar a recebê-los, marque a primeira opção e salve.
+    </p>
+  {% endif %}
+  <form method="post" class="falae-painel agenda-falae">
+    {% csrf_token %}
+    {% if form.errors %}<p role="alert">Não foi possível salvar. Confira os campos abaixo.</p>{% endif %}
+    <label>{{ form.ativa }}<span>{{ form.ativa.label }}</span></label>
+    {% if form.ativa.errors %}<div id="{{ form.ativa.auto_id }}_erro">{{ form.ativa.errors }}</div>{% endif %}
+    <fieldset>
+      <legend>Dias da semana</legend>
+      {% if form.dias_semana.errors %}<div id="{{ form.dias_semana.auto_id }}_erro">{{ form.dias_semana.errors }}</div>{% endif %}
+      <div class="dias">
+        {% for dia in form.dias_semana %}
+          <label>{{ dia.tag }}<span>{{ dia.choice_label }}</span></label>
+        {% endfor %}
+      </div>
+    </fieldset>
+    <fieldset>
+      <legend>Períodos e horários</legend>
+      <p>
+        Escolha até três horários. Eles valem para todos os dias marcados.
+        Se já tiver enviado um áudio aceito naquele período, você não recebe o lembrete.
+      </p>
+      {% if form.non_field_errors %}<div id="periodos_erro">{{ form.non_field_errors }}</div>{% endif %}
+      <div class="periodos">
+        {% for marcar, horario, inicio, fim in form.periodos %}
+          <div>
+            <label>{{ marcar }}<span>{{ marcar.label }}</span></label>
+            <label for="{{ horario.id_for_label }}">{{ horario.label }} ({{ inicio }} a {{ fim }})</label>
+            {{ horario }}
+            {% if horario.errors %}<div id="{{ horario.auto_id }}_erro">{{ horario.errors }}</div>{% endif %}
+          </div>
+        {% endfor %}
+      </div>
+    </fieldset>
+    <label for="{{ form.fuso_horario.id_for_label }}">{{ form.fuso_horario.label }}</label>
+    {{ form.fuso_horario }}
+    {% if form.fuso_horario.errors %}<div id="{{ form.fuso_horario.auto_id }}_erro">{{ form.fuso_horario.errors }}</div>{% endif %}
+    <p>Confira o fuso antes de salvar. O horário de Brasília corresponde a America/Sao_Paulo.</p>
+    <div class="falae-acoes">
+      <button type="submit" class="btn indigo darken-2">Salvar</button>
+      {% if ativa %}
+        <button type="submit" class="btn-flat" name="desativar" value="1" formnovalidate>
+          Desativar lembretes
+        </button>
+      {% endif %}
+      <a href="{% url 'falae:inicio' %}">Voltar ao painel</a>
+    </div>
+  </form>
+{% endblock %}
