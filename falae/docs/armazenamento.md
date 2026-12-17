@@ -6,7 +6,7 @@ Mantenha a coleta pausada até verificar o MinIO, o endereço externo e a cripto
 
 Em todos os ambientes, inclusive no local, `bin/release.sh` chama `create_buckets` antes de subir a aplicação. O comando lista os _buckets_ e tenta criar os que faltam para o Falaê, os conjuntos de dados e os arquivos do site. Se um falhar, tenta os demais. Se a listagem falhar, não tenta recriar _buckets_ que podem já existir. A consulta da política de `falae` vale também para instalações existentes.
 
-Em caso de falha, `create_buckets` alerta a equipe pelo `report_error` e termina com erro. O _release_ avisa na saída de erro e continua. Falhas nas migrações ou em qualquer agendamento ainda interrompem o _release_. **Um _release_ concluído não confirma a privacidade das gravações.** Corrija a falha no MinIO e confira a reexecução no ambiente da aplicação:
+Em caso de falha, `create_buckets` alerta a equipe pelo `report_error` e termina com erro. O _release_ avisa na saída de erro e segue para `agendar_falae`. Falhas nas migrações ou em qualquer agendamento ainda interrompem o _release_. **Um _release_ concluído não confirma a privacidade das gravações.** Corrija a falha no MinIO e confira a reexecução no ambiente da aplicação:
 
 ```bash
 python manage.py create_buckets && python manage.py create_buckets

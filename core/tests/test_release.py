@@ -4,7 +4,7 @@ from pathlib import Path
 import pytest
 
 RELEASE = Path(__file__).resolve().parents[2] / "bin/release.sh"
-COMANDOS = ["migrate --no-input", "schedule_traffic_control_jobs", "create_buckets"]
+COMANDOS = ["migrate --no-input", "schedule_traffic_control_jobs", "create_buckets", "agendar_falae"]
 
 
 @pytest.mark.parametrize(
@@ -14,6 +14,7 @@ COMANDOS = ["migrate --no-input", "schedule_traffic_control_jobs", "create_bucke
         ("create_buckets", COMANDOS, 0),
         ("migrate", COMANDOS[:1], 17),
         ("schedule_traffic_control_jobs", COMANDOS[:2], 17),
+        ("agendar_falae", COMANDOS, 17),
     ],
 )
 def test_release_so_tolera_falha_de_create_buckets(tmp_path, falha, comandos, retorno):

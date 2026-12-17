@@ -65,3 +65,44 @@ python manage.py shell -c 'from falae.lembrete.agenda import despachar; print(de
 Antes de ativar a rotina em produção, confira [as três filas e o agendador](verificacao.md#5-rq-e-agendador) e a configuração de `FALAE_URL`, que deve apontar para a entrada absoluta do Falaê, com o caminho `/falae/`.
 
 O executor verifica o vínculo, as permissões, a agenda e os áudios antes do envio. Uma falha transitória conhecida admite até seis tentativas no mesmo período, com espera exponencial ou o prazo informado pelo Telegram. Se não houver confirmação de entrega, o sistema não tenta enviar de novo às cegas. Após dez minutos, a recuperação retoma uma reserva interrompida antes da chamada à API. Se o robô puder ter enviado o lembrete sem receber a confirmação, a entrega fica incerta e não se repete. Em caso de alerta, use o identificador interno do lembrete para conferir o histórico de saída antes de qualquer intervenção.
+
+## Despacho periódico do Falaê
+
+O `bin/release.sh` registra uma única tarefa recorrente, `falae-despacho`, na fila `falae`. Em instalação nova, a primeira execução fica para cinco minutos depois, para dar tempo de reiniciar os _workers_ com o código novo. Depois disso, o `rq-scheduler` a enfileira a cada 60 segundos. Repetir `python manage.py agendar_falae` preserva a próxima execução, inclusive ao transferir a recorrência antiga da `default` para a `falae`. O comando não cancela tarefas do controle de tráfego nem de outras aplicações.
+
+Cada ciclo recupera até 50 eventos do robô por fila, até 50 exclusões de áudio na `falae` e seleciona os lembretes devidos para envio na `telegram`. A entrada de voz vai para a `falae`. Depois da análise, a resposta fica registrada no banco e segue para a `telegram`. Se o envio da resposta à fila falhar, a recuperação pode retomá-la sem baixar a voz outra vez.
+
+O despacho verifica a folga até 500 tarefas à espera separadamente em cada fila do Falaê. Não é um teto rígido: outros processos podem enfileirar tarefas entre a leitura e o envio. Se a falta de vagas impedir parte de um lote, o despacho registra a falha e a quantidade já enfileirada e continua com as demais operações. Uma fila `telegram` cheia não impede enfileirar exclusões. Já o atraso na própria `falae` pode atrasar o despacho inteiro, inclusive a seleção dos lembretes.
+
+### Desenvolvimento
+
+Use banco, Redis e armazenamento locais. Para uma demonstração com dados fictícios, deixe vazias `FALAE_TELEGRAM_BOT_TOKEN` e `FALAE_TELEGRAM_WEBHOOK_TOKEN` nos serviços da aplicação, inclusive nos _workers_. Sem configuração válida, o despacho não enfileira eventos do robô nem lembretes. A limpeza de dados temporários vencidos e a recuperação de exclusões de áudio continuam ativas.
+
+Com a aplicação local em execução, rode um ciclo completo sem esperar o relógio:
+
+```bash
+echo "-----> Executando um ciclo manual sem reinstalar a agenda"
+docker compose exec -T web python manage.py agendar_falae --executar
+# As tarefas enfileiradas podem ser executadas imediatamente.
+```
+
+O comando mostra quantas tarefas cada operação enfileirou e não altera a agenda. Não é uma simulação: os _workers_ podem executar as tarefas imediatamente. Se uma operação falhar, o comando termina com erro depois de tentar as outras.
+
+O Compose inicia um único `scheduler` junto com os _workers_. [Confira os processos e dois despachos automáticos](../../docs/agendamento-rq.md#desenvolvimento). O ciclo manual não grava um resultado periódico no RQ. Para a troca de uma instalação de fila única, siga a [ordem de publicação](../../docs/deploy.md#publicação-das-filas-rq).
+
+### Teste de integração
+
+No ambiente da aplicação, com PostgreSQL de desenvolvimento e `redis-server` ou `valkey-server` no `PATH`:
+
+```bash
+set -euo pipefail
+echo "-----> Conferindo as agendas, as filas e o diagnóstico do RQ"
+export DATABASE_URL="${DATABASE_URL%/*}/falae_rq" DJANGO_SETTINGS_MODULE=project.test_settings DEBUG_SQL=False
+python -m pytest -o addopts= --reuse-db -q falae/tests/test_despacho.py \
+    falae/tests/test_infraestrutura.py::test_agenda_nao_prova_execucao traffic_control/tests/test_agendamento.py
+# Confira se os testes de Redis rodaram sem serem pulados.
+```
+
+Os testes de integração iniciam um Redis temporário por _socket_ Unix, sem porta TCP. Exercitam a reinstalação das duas agendas e usam um `SimpleWorker` para executar só o despacho. As tarefas de envio ficam na `telegram` e as de remoção na `falae`, sem contato com Telegram ou armazenamento. O diagnóstico confere dois ciclos e a falta de executor em cada fila. Sem o binário do servidor, o `pytest` pula esses testes.
+
+Na imagem de desenvolvimento, `redis-server` também está disponível para os testes com uma instância isolada. O teste `falae/tests/test_contribuicao.py` percorre o vínculo, a reentrega do mesmo evento, o processamento da gravação, a reprodução e a exclusão. Exige o MinIO de desenvolvimento do Compose, cria um objeto sintético com chave própria e o remove ao final. A fronteira externa do Telegram é simulada. Não execute com credenciais de produção.
