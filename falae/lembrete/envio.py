@@ -3,11 +3,14 @@ from random import choice
 from zoneinfo import ZoneInfo
 
 from django.conf import settings
-from django.db.models import CharField, F, Q, Value
+from django.db import transaction
+from django.db.models import CharField, Exists, F, OuterRef, Q, Subquery, Value
 from django.db.models.functions import Concat
 from django.utils import timezone
 
-from falae.models import Audio, EventoTelegram, Lembrete, PreferenciaLembrete, VinculoTelegram
+from falae.models import Audio, EventoTelegram, Lembrete, Piloto, PreferenciaLembrete, VinculoTelegram
+from project.contrib.telegram import TelegramDeliveryUncertain, TelegramRateLimited, TelegramTransientError
+from project.utils.errors import report_error
 
 from .fuso import fusos_disponiveis
 
@@ -195,3 +198,99 @@ def situacao(item: Lembrete, agenda: PreferenciaLembrete, vinculo: VinculoTelegr
     ):
         return Estado.ENCERRADO
     return Estado.ENVIANDO
+
+
+@transaction.atomic
+def preparar(identificador: int) -> tuple[Lembrete, VinculoTelegram] | None:
+    participante = OuterRef("participante_id")
+    anteriores = Lembrete.objects.filter(participante_id=participante, estado=Estado.ENVIADO).order_by(
+        "-enviado_em", "-pk"
+    )
+    item = (
+        Lembrete.objects.select_for_update(of=("self",))
+        .annotate(
+            contribuiu=Exists(Audio.objects.filter(participante_id=participante, disponibilizado_em__isnull=False)),
+            texto_anterior=Subquery(anteriores.values("texto")[:1]),
+        )
+        .select_related("participante__usuario", "participante__preferencia", "participante__vinculo")
+        .filter(pk=identificador, estado=Estado.RESERVADO)
+        .first()
+    )
+    if not item:
+        return None
+    agora = timezone.now()
+    agenda = getattr(item.participante, "preferencia", None)
+    vinculo = getattr(item.participante, "vinculo", None)
+    corte = Piloto.atual().aberto_desde
+    if (
+        not agenda
+        or not vinculo
+        or vinculo.bloqueado
+        or vinculo.criado_em > item.criado_em
+        or (corte and item.criado_em < corte)
+        or not item.participante.pode_contribuir()
+    ):
+        item.estado = Estado.ENCERRADO
+    else:
+        item.estado = situacao(item, agenda, vinculo, agora)
+    item.proxima_tentativa_em = agora if item.estado == Estado.AGUARDANDO else None
+    if item.estado != Estado.ENVIANDO:
+        item.save(update_fields=["estado", "proxima_tentativa_em"])
+        return None
+    if not item.texto:
+        item.texto = mensagem(item.periodo, item.contribuiu, item.texto_anterior)
+    item.ultima_tentativa_em = agora
+    item.tentativas += 1
+    item.save()
+    # Sem a intenção na mesma transação, uma queda antes do envio pareceria uma entrega incerta.
+    from falae.robo.envio import reservar_lembrete
+
+    reservar_lembrete(vinculo, item.texto, f"{PREFIXO}{item.pk}")
+    return item, vinculo
+
+
+def enviar(identificador: int) -> None:
+    from falae import robo
+    from falae.robo.limite import CotaEsgotada
+
+    preparado = preparar(identificador)
+    if not preparado:
+        return
+    item, vinculo = preparado
+    tentativas = item.tentativas
+    try:
+        entregue = robo.enviar_lembrete(vinculo, item.texto, f"{PREFIXO}{item.pk}")
+    except (TelegramRateLimited, TelegramTransientError) as erro:
+        if isinstance(erro, CotaEsgotada):
+            item.tentativas -= 1
+        if item.tentativas >= MAX_TENTATIVAS:
+            item.estado = Estado.ESGOTADO
+            report_error(
+                "Falha ao enviar lembrete do Falaê.", {"operacao": "enviar_lembrete", "lembrete_id": item.pk}, "error"
+            )
+        else:
+            item.estado = Estado.AGUARDANDO
+            espera = (
+                erro.retry_after if isinstance(erro, TelegramRateLimited) else min(60 * 2 ** (item.tentativas - 1), 900)
+            )
+            item.proxima_tentativa_em = timezone.now() + timedelta(seconds=espera)
+    except TelegramDeliveryUncertain:
+        item.estado = Estado.INCERTO
+    else:
+        item.estado = Estado.ENVIADO if entregue else Estado.ENCERRADO
+        if entregue:
+            item.enviado_em = (
+                EventoTelegram.objects.filter(
+                    chave_idempotencia=chave_evento(vinculo, f"{PREFIXO}{item.pk}"),
+                    resultado=EventoTelegram.Resultado.ENVIADO,
+                )
+                .values_list("enviado_em", flat=True)
+                .first()
+                or timezone.now()
+            )
+    Lembrete.objects.filter(pk=item.pk, estado=Estado.ENVIANDO, tentativas=tentativas).update(
+        estado=item.estado,
+        proxima_tentativa_em=item.proxima_tentativa_em,
+        enviado_em=item.enviado_em,
+        tentativas=item.tentativas,
+    )

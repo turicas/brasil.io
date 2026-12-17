@@ -9,11 +9,13 @@ from django.db import connections
 from django.utils import timezone
 from model_bakery import baker
 
-from falae import robo
+from falae import lembrete, robo
 from falae.audio import recepcao
 from falae.audio.armazenamento import ErroPrivacidade
 from falae.audio.bloqueio import transferencia
-from falae.models import Audio, ConversaTelegram, EventoTelegram, Piloto, VinculoTelegram
+from falae.lembrete.agenda import reservar
+from falae.lembrete.envio import enviar
+from falae.models import Audio, ConversaTelegram, EventoTelegram, Lembrete, Piloto, VinculoTelegram
 from falae.robo import tarefa, texto
 from falae.robo.protecao import cifrar
 from falae.tests.apoio import participante_ativo
@@ -68,6 +70,19 @@ def entrada(vinculo):
         id_arquivo_cifrado=cifrar("privado"),
         tentativas=tarefa.LIMITE - 1,
     )
+
+
+@pytest.mark.parametrize("data", [None, 0, "inválida", 10**30, int(AGORA.timestamp()) - 60])
+def test_relogio_da_entrega(vinculo, api, data):
+    lembrete.ativar(vinculo, "America/Sao_Paulo")
+    [identificador] = reservar(AGORA, 1)
+    if data is not None:
+        api.return_value["date"] = data
+    enviar(identificador)
+    enviar(identificador)
+    esperado = AGORA - timedelta(minutes=1) if data == int(AGORA.timestamp()) - 60 else AGORA
+    assert EventoTelegram.objects.get().enviado_em == Lembrete.objects.get().enviado_em == esperado
+    api.assert_called_once()
 
 
 def test_cota_usa_relogio_local(entrada, api):
