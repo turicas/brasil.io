@@ -31,6 +31,20 @@ A ponte local grava o lote bruto em JSONL e encaminha cada atualização ao Post
 
 O arquivo `docker/data/web/falae-local/telegram/updates.jsonl` pode conter mensagens, identificadores de arquivos e códigos de vinculação. Não é cifrado nem participa da exclusão integral no Django. Restrinja o acesso, não compartilhe o arquivo e defina quando eliminá-lo. Essa ponte testa a aplicação local, não o caminho HTTPS pela Cloudflare.
 
+## Teste de ponta a ponta
+
+Com uma conta convidada e a coleta aberta, aceite os combinados, preencha o perfil e abra `/falae/telegram/`. Clique em "Vincular Telegram". O link, o QR Code local e o comando para copiar são a mesma solicitação. O primeiro Telegram a usar o link recebe o código. O prazo de dez minutos começa na geração, não no envio do código. Se outra pessoa abriu o link, gere outro. A quinta tentativa incorreta encerra a solicitação. Não peça o código nem o link para prestar suporte.
+
+Confirme na mesma conta do Brasil.IO, confira o fuso e verifique o recebimento das boas-vindas. Os lembretes começam às 9h e às 20h de segunda a sexta no fuso escolhido. Bloquear o robô suspende os lembretes. Depois de desbloquear, envie `/start` e reative os lembretes no painel se quiser recebê-los de novo.
+
+Com pelo menos uma pergunta ativa, confira se o lembrete chega sem pergunta e com o botão "Me dê uma ideia de assunto". Envie uma gravação antes de tocar no botão e outra depois de receber a frase. No Admin, confira que "Pergunta original" está vazia na primeira gravação e tem a frase entregue na segunda. Peça outra ideia pelo botão de um lembrete anterior e confira se a sugestão se aplica ao contexto atual. Se a mensagem estiver inacessível, confira o vínculo e o identificador do lembrete no histórico. Confira o limite de três ideias por dia: o quarto toque deve exibir um aviso no botão sem enviar outra frase. Verifique também [o início de uma nova rodada](lembretes.md#sugestões-de-assunto).
+
+O teste assíncrono automatizado exige `redis-server` ou `valkey-server` no `PATH`. Ele cria um servidor sem porta TCP em um diretório temporário, sem usar a fila da aplicação:
+
+```sh
+pytest falae/tests/test_conversa.py -k rq_assincrono
+```
+
 ## Recuperação
 
 Ao disponibilizar uma gravação, `falae.audio.recepcao.receber` deve chamar `falae.robo.confirmar_audio(evento, texto)` dentro da transação final e devolver o mesmo texto. A função reserva a intenção de resposta e limpa o identificador do arquivo. Não chama serviços externos. Se a tarefa cair após o _commit_, a rodada de recuperação encontra a confirmação pendente sem reimportar o áudio.

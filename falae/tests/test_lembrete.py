@@ -133,6 +133,21 @@ def fuso_indisponivel(fusos_postgres):
     return min(available_timezones() - fusos_postgres - {"Factory", "localtime"}, default="Factory")
 
 
+def test_fusos_no_vinculo_e_nas_preferencias(client, pagina, ajustes, monkeypatch, fusos_postgres, fuso_indisponivel):
+    permitidos = sorted(available_timezones().intersection(fusos_postgres) - {"Factory", "localtime"})
+    form = client.get(pagina).context["form"]
+    assert [nome for nome, _ in form.fields["fuso_horario"].choices] == permitidos
+    resposta = client.post(pagina, {**ajustes, "fuso_horario": fuso_indisponivel})
+    assert "fuso_horario" in resposta.context["form"].errors
+
+    monkeypatch.setattr(robo, "configurado", lambda: True)
+    client.force_login(participante_ativo().usuario)
+    endereco = reverse("falae:telegram")
+    assert list(client.get(endereco).context["fusos"]) == permitidos
+    resposta = client.post(endereco, {"acao": "confirmar", "fuso_horario": fuso_indisponivel})
+    assert resposta.context["erro"] == "Escolha um fuso horário da lista."
+
+
 def test_retorno_apos_login(client):
     pagina = reverse("falae:lembretes")
     resposta = client.get(pagina, HTTP_USER_AGENT="Mozilla/5.0")

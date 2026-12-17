@@ -10,6 +10,7 @@ from django.test.utils import CaptureQueriesContext
 from django.urls import reverse
 from model_bakery import baker
 
+from falae import robo
 from falae.acesso import esta_convidado
 from falae.models import Participante, Piloto
 from falae.tests.apoio import abrir_piloto, convidar, participante_ativo
@@ -210,6 +211,29 @@ def test_equipe_nao_cria_grupo_reservado(client, equipe_admin):
     client.post(reverse("admin:auth_group_change", args=[outro.pk]), {"name": "Falaê"})
     outro.refresh_from_db()
     assert outro.name == "Outro"
+
+
+@pytest.mark.parametrize("token,segredo", [("", ""), ("", "a" * 32), ("123:teste", "")])
+def test_nome_padrao_nao_basta_para_configurar_robo(client, settings, token, segredo):
+    settings.FALAE_TELEGRAM_BOT_USERNAME = "brasil_io_bot"
+    settings.FALAE_TELEGRAM_BOT_TOKEN = token
+    settings.FALAE_TELEGRAM_WEBHOOK_TOKEN = segredo
+    assert not robo.configurado()
+    client.force_login(participante_ativo().usuario)
+    pagina = client.get("/falae/").content.decode()
+    assert "@brasil_io_bot" not in pagina and "Vincular Telegram" not in pagina
+    assert client.get(reverse("falae:telegram")).url == reverse("falae:inicio")
+
+
+def test_pagina_da_vinculacao_exibe_nome_do_robo(client, settings):
+    settings.FALAE_TELEGRAM_BOT_TOKEN = "123:teste"
+    settings.FALAE_TELEGRAM_WEBHOOK_TOKEN = "a" * 32
+    settings.FALAE_TELEGRAM_BOT_USERNAME = "teste_bot"
+    participante = participante_ativo()
+    client.force_login(participante.usuario)
+    pagina = client.get("/falae/").content.decode()
+    assert "Vincular Telegram" in pagina and "@teste_bot" in pagina
+    assert "Como participar do Falaê" in pagina
 
 
 def test_sem_acesso_apos_perder_grupo(client):

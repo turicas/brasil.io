@@ -24,7 +24,13 @@
         <a class="btn indigo darken-2" href="{% url 'falae:perfil' %}">Preencher perfil</a>
       {% else %}
         <h2>Falta vincular sua conta do Telegram</h2>
+        {% if robo %}
+          <p>Procure por <strong>@{{ robo }}</strong> no Telegram.</p>
+        {% else %}
+          <p>O robô ainda não está configurado. Tente novamente mais tarde.</p>
+        {% endif %}
         <div class="falae-acoes">
+          {% if robo %}<a class="btn indigo darken-2" href="{% url 'falae:telegram' %}">Vincular Telegram</a>{% endif %}
           <a href="{% url 'falae:perfil' %}">Revisar perfil</a>
         </div>
       {% endif %}

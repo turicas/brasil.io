@@ -69,7 +69,7 @@ def test_primeiro_perfil_e_edicao(client, participante):
     assert not resposta.context["form"]["sexo"].value()
     assert "Pernambuco" in resposta.content.decode() and "Alemanha" in resposta.content.decode()
     dados = {**DADOS, "municipio": "  São José do Egito  ", "ano_nascimento": str(timezone.localdate().year - 18)}
-    assert client.post(URL, dados).url == "/falae/"
+    assert client.post(URL, dados).url == "/falae/telegram/"
     assert client.post(URL, dados).url == "/falae/"
     anterior = participante.perfis.get()
     assert anterior.versao == 1 and anterior.municipio == "São José do Egito"

@@ -1,3 +1,4 @@
+from django.conf import settings
 from django.contrib import messages
 from django.core.exceptions import PermissionDenied
 from django.db import transaction
@@ -6,6 +7,7 @@ from django.utils import timezone
 from django.views.decorators.debug import sensitive_post_parameters
 from django.views.decorators.http import require_http_methods, require_safe
 
+from falae import robo
 from falae.acesso import convidado, convite_da_requisicao, privada
 from falae.combinados import blocos
 from falae.formulario import Confirmacao, Maioridade, PerfilDeFala
@@ -43,7 +45,7 @@ def inicio(request):
         etapa = "perfil"
     else:
         etapa = "telegram"
-    nome_robo = ""
+    nome_robo = settings.FALAE_TELEGRAM_BOT_USERNAME if robo.configurado() else ""
     contexto = {"form": form, "etapa": etapa, "robo": nome_robo}
     return render(request, "falae/inicio.html", contexto)
 
@@ -117,5 +119,5 @@ def perfil(request):
         except PermissionDenied:
             return redirect("falae:inicio")
         messages.success(request, "Perfil salvo." if mudou else "Seu perfil já estava atualizado.")
-        return redirect("falae:inicio")
+        return redirect("falae:telegram" if mudou and versao.versao == 1 else "falae:inicio")
     return render(request, "falae/perfil.html", {"form": form, "edicao": bool(atual)})

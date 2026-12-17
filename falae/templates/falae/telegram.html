@@ -1,0 +1,72 @@
+{% extends 'falae/base.html' %}
+{% load static %}
+{% block extra_css %}
+  {{ block.super }}
+  <link rel="stylesheet" href="{% static 'falae/telegram.css' %}">
+{% endblock %}
+{% block falae %}
+  <h1>Vincular Telegram</h1>
+  <p class="falae-destaque">Envie suas gravações em uma conversa privada com <strong>@{{ nome_robo }}</strong>.</p>
+  <p>Use seu próprio Telegram. Durante o piloto, não será possível trocar de conta.</p>
+  {% if erro %}<p id="erro" class="falae-aviso" role="alert">{{ erro }}</p>{% endif %}
+  {% if expirou %}<p class="falae-aviso">A solicitação expirou ou foi encerrada. Gere outro link.</p>{% endif %}
+  {% if pedido %}
+    <p>Você tem até <strong>{{ pedido.expira_em|date:'H:i:s T' }}</strong> para confirmar. Não compartilhe o link nem o código.</p>
+    <div class="falae-grade vinculo">
+      <section class="falae-painel">
+        <h2>1. Converse com o robô</h2>
+        {% if pedido.usada_em %}
+          <p>O link já foi usado. Procure a mensagem de @{{ nome_robo }} com o código.</p>
+          <p>Se não foi você, gere outro link.</p>
+        {% else %}
+          <p>Abra o link e toque em "Iniciar" no Telegram.</p>
+          <a class="btn indigo darken-2" href="{{ link }}" rel="noreferrer noopener" target="_blank">Abrir Telegram</a>
+          <p>No celular, você também pode ler este QR Code:</p>
+          <img class="qr-telegram" alt="QR Code do link para abrir o Telegram" src="data:image/svg+xml;base64,{{ qr }}">
+          <label for="comando">Ou envie este comando para @{{ nome_robo }}:</label>
+          <textarea id="comando" rows="3" readonly>{{ comando }}</textarea>
+          <button type="button" class="btn indigo darken-2" hidden id="copiar">Copiar comando</button>
+          <span id="copia" role="status"></span>
+        {% endif %}
+      </section>
+      <section class="falae-painel">
+        <h2>2. Confirme o código</h2>
+        <form method="post" autocomplete="off">
+          {% csrf_token %}
+          <label for="codigo">Código de seis dígitos enviado pelo robô</label>
+          <input id="codigo" type="text" inputmode="numeric" name="codigo" pattern="[0-9]{6}" maxlength="6"
+            required autocomplete="one-time-code" {% if erro %}aria-describedby="erro"{% endif %}>
+          <p>Você vai receber lembretes de segunda a sexta, às 9h e às 20h. Depois, pode alterar os horários ou desativar os lembretes no painel.</p>
+          <label for="fuso_horario">Fuso horário dos lembretes</label>
+          <select class="browser-default" id="fuso_horario" name="fuso_horario" required {% if erro %}aria-describedby="erro"{% endif %}>
+            {% for opcao in fusos %}
+              <option value="{{ opcao }}" {% if opcao == fuso_horario %}selected{% endif %}>{{ opcao }}</option>
+            {% endfor %}
+          </select>
+          <div class="falae-acoes">
+            <button name="acao" value="confirmar" class="btn indigo darken-2" type="submit">Confirmar vínculo</button>
+          </div>
+        </form>
+      </section>
+    </div>
+  {% endif %}
+  <form method="post" class="falae-painel">
+    {% csrf_token %}
+    {% if pedido %}
+      <p>Gerar outro link cancela o anterior e o código recebido.</p>
+    {% else %}
+      <p>O link é de uso único. Você terá 10 minutos para abrir o Telegram e informar o código aqui.</p>
+    {% endif %}
+    <div class="falae-acoes">
+      <button name="acao" value="gerar" class="btn indigo darken-2" type="submit">
+        {% if pedido or expirou %}Gerar outro link{% else %}Vincular Telegram{% endif %}
+      </button>
+      <strong>@{{ nome_robo }}</strong>
+      <a href="{% url 'falae:inicio' %}">Voltar ao painel</a>
+    </div>
+  </form>
+{% endblock %}
+{% block extra_js %}
+  {{ block.super }}
+  <script src="{% static 'falae/telegram.js' %}" defer></script>
+{% endblock %}
