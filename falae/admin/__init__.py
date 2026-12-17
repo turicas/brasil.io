@@ -1,1 +1,1 @@
-from . import entrada  # noqa: F401
+from . import entrada, lembrete  # noqa: F401

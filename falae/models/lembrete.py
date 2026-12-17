@@ -212,3 +212,39 @@ class Lembrete(models.Model):
 
     def __str__(self):
         return f"Lembrete {self.pk}: {self.data_local} ({self.get_periodo_display()})"
+
+
+class Sugestao(models.Model):
+    evento = models.OneToOneField(
+        "EventoTelegram",
+        verbose_name="Mensagem do robô",
+        primary_key=True,
+        related_name="sugestao",
+        on_delete=models.CASCADE,
+        null=False,
+        help_text="Envio em que o robô responde ao pedido de uma ideia de assunto.",
+    )
+    pergunta = models.ForeignKey(
+        Pergunta,
+        verbose_name="Pergunta",
+        on_delete=models.PROTECT,
+        null=False,
+        help_text="Item do catálogo sorteado para o participante.",
+    )
+    ciclo = models.PositiveSmallIntegerField(
+        "Rodada", null=False, help_text="Número da rodada individual em que a pergunta foi sorteada."
+    )
+    texto = models.CharField(
+        "Texto sorteado",
+        max_length=500,
+        null=False,
+        help_text="Frase escolhida para este envio, preservada mesmo após uma edição no catálogo.",
+    )
+
+    class Meta:
+        verbose_name = "Sugestão de assunto"
+        verbose_name_plural = "Sugestões de assuntos"
+        ordering = ("-evento_id",)
+
+    def __str__(self):
+        return f"Sugestão da pergunta {self.pergunta_id} no evento {self.evento_id}"
