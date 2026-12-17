@@ -1,5 +1,6 @@
 from django.conf import settings
 from django.contrib import messages
+from django.contrib.auth import get_user_model
 from django.core.exceptions import PermissionDenied
 from django.db import transaction
 from django.shortcuts import redirect, render
@@ -8,7 +9,7 @@ from django.views.decorators.debug import sensitive_post_parameters
 from django.views.decorators.http import require_http_methods, require_safe
 
 from falae import robo
-from falae.acesso import convidado, convite_da_requisicao, privada
+from falae.acesso import convidado, convite_da_requisicao, esta_convidado, privada
 from falae.combinados import blocos
 from falae.formulario import Confirmacao, Maioridade, PerfilDeFala
 from falae.models import Aceite, CondicoesParticipacao, Participante, Perfil, Piloto
@@ -35,7 +36,8 @@ def inicio(request):
         form = Maioridade(request.POST if request.method == "POST" else None)
         if form.is_valid():
             with transaction.atomic():
-                if not _piloto_aberto():
+                conta = get_user_model().objects.select_for_update().get(pk=usuario.pk)
+                if not esta_convidado(conta) or not _piloto_aberto():
                     return redirect("falae:inicio")
                 Participante.objects.get_or_create(usuario=usuario, defaults={"maioridade_em": timezone.now()})
             return redirect("falae:participacao")
@@ -68,7 +70,9 @@ def participacao(request):
         if request.method == "POST":
             pausado = not _piloto_aberto()
             if participante:
-                participante = Participante.objects.select_for_update().get(pk=participante.pk)
+                participante = Participante.objects.select_for_update().filter(pk=participante.pk).first()
+                if not participante or not esta_convidado(request.user):
+                    return redirect("falae:inicio")
         else:
             pausado = Piloto.atual().pausado
         condicoes = CondicoesParticipacao.vigente()

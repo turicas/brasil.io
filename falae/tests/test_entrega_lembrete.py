@@ -6,6 +6,7 @@ from django.db import connection
 from django.utils import timezone
 
 from falae import lembrete, robo
+from falae.expurgo import expurgar
 from falae.lembrete.agenda import marcar_interrompidos, reservar
 from falae.lembrete.envio import enviar, preparar
 from falae.models import EventoTelegram, Lembrete, VinculoTelegram
@@ -63,6 +64,23 @@ def test_recupera_evento_se_apenas_o_lembrete_ja_foi_marcado(reservado, api, rel
     relogio.return_value += timedelta(minutes=20)
     marcar_interrompidos(relogio())
     assert EventoTelegram.objects.get().resultado == Resultado.INCERTO
+    api.assert_called_once()
+
+
+def test_queda_na_api_libera_expurgo_sem_reenvio(reservado, api, relogio):
+    api.side_effect = KeyboardInterrupt
+    with pytest.raises(KeyboardInterrupt):
+        enviar(reservado)
+    usuario = Lembrete.objects.get().participante.usuario_id
+    assert expurgar("usuario", usuario, confirmar=False).em_curso == 2
+    relogio.return_value += timedelta(minutes=20)
+    marcar_interrompidos(relogio())
+    enviar(reservado)
+    evento = EventoTelegram.objects.get()
+    assert evento.resultado == Resultado.INCERTO and not evento.conteudo_temporario_cifrado
+    assert Lembrete.objects.get().estado == Estado.INCERTO
+    assert expurgar("usuario", usuario, confirmar=True).em_curso == 0
+    assert not EventoTelegram.objects.exists() and not Lembrete.objects.exists()
     api.assert_called_once()
 
 

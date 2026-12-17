@@ -67,6 +67,10 @@ Uma entrega incerta não é repetida automaticamente. Se a mensagem original des
 
 Toda atualização autenticada com `update_id` válido gera um `EventoTelegram`, mesmo que a aplicação não reconheça o tipo ou não deva interagir. A combinação do robô com `update_id` identifica a entrega. Mensagens de canais, eventos de outros robôs e tipos desconhecidos ficam no histórico com os mesmos filtros de sigilo das conversas. A ausência de remetente ou de conversa deixa o respectivo campo nulo. Esses eventos não geram tarefas nem respostas. Durante uma exclusão integral, novas mensagens do titular ficam sem processamento e são removidas ao concluir a exclusão.
 
+A exclusão integral e o recebimento usam o ID do remetente para coordenar as transações no PostgreSQL. Uma atualização de grupo pode ser a primeira interação, sem linha de conversa privada para travar. Por isso, cada entrega identificada reserva uma trava transacional compartilhada e a confirmação da exclusão tenta obter a trava exclusiva do mesmo ID. Eventos sem autor não pertencem ao titular. A trava não dura durante o processamento externo nem durante a espera pela remoção dos arquivos.
+
+Se a confirmação já detiver a trava, o _webhook_ devolve HTTP 503 sem confirmar a entrega. O Telegram ou a ponte pode reapresentá-la. Enquanto `expurgo_pendente` estiver ativo, as entregas privadas registradas não disparam ações e o comando as remove ao concluir a exclusão. Após o expurgo, uma nova entrega pode iniciar outro histórico. Sem guardar identificadores excluídos, não há como distinguir uma reentrega externa tardia de um primeiro contato. Uma tarefa interna atrasada não pode recriar a conversa removida.
+
 No ambiente de desenvolvimento, o cabeçalho `X-Falae-Homologacao` permite arquivar as mensagens sem interagir. O valor `registrar` encerra o evento sem resposta. O valor `identificar` deixa as mensagens privadas que ainda podem ser processadas como prévias. Na entrega seguinte, o mesmo registro passa a definitivo, com processamento apenas para a conta de teste. O cabeçalho não substitui o segredo do robô e é ignorado fora de desenvolvimento.
 
 ## Grupos e supergrupos

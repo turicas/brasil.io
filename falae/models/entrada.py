@@ -5,7 +5,7 @@ from django.core.exceptions import PermissionDenied, ValidationError
 from django.db import models, transaction
 from django.utils import timezone
 
-from falae.acesso import convite_da_requisicao, esta_convidado
+from falae.acesso import esta_convidado
 from falae.catalogo import PAISES, UF
 
 
@@ -187,10 +187,11 @@ class Participante(models.Model):
 
     @transaction.atomic
     def registrar_perfil(self, *, request, **dados) -> tuple["Perfil", bool]:
-        if request.user.pk != self.usuario_id or not convite_da_requisicao(request):
+        if request.user.pk != self.usuario_id:
             raise PermissionDenied
         aberto = Piloto.objects.select_for_update().filter(pk=1, pausado=False).exists()
-        Participante.objects.select_for_update().get(pk=self.pk)
+        if not Participante.objects.select_for_update().filter(pk=self.pk).exists() or not esta_convidado(request.user):
+            raise PermissionDenied
         anterior = self.perfis.first()
         if (not anterior and not aberto) or not self.aceite_valido():
             raise PermissionDenied
