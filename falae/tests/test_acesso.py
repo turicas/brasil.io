@@ -5,6 +5,7 @@ from cachalot.api import cachalot_disabled
 from django.contrib.auth.models import Group, Permission, User
 from django.core.cache import cache
 from django.db import connection
+from django.test import Client
 from django.test.utils import CaptureQueriesContext
 from django.urls import reverse
 from model_bakery import baker
@@ -44,6 +45,11 @@ def test_sem_convite_nao_acessa_rotas(client):
     pagina = client.get("/falae/").content.decode()
     assert AVISO in pagina and "Já recebeu" not in pagina and "<form" not in pagina
     assert "/falae/audios/excluir/" not in pagina
+    client.post("/falae/", {"maioridade": "on"})
+    for caminho in ("participacao", "perfil"):
+        for metodo in (client.get, client.post):
+            resposta = metodo(f"/falae/{caminho}/", {"aceito": "on"})
+            assert resposta.url == "/falae/" and b"Combinados" not in resposta.content
     assert not Participante.objects.exists()
     convidar(usuario)
     usuario.is_active = False
@@ -67,6 +73,28 @@ def test_menu_com_cache_aquecido(client, settings):
     assert client.get("/colabore/").content.decode().count(link) == 2
     usuario.groups.clear()
     assert link not in client.get("/colabore/").content.decode()
+    assert AVISO in client.get("/falae/").content.decode()
+
+
+def test_pausa_e_retomada(client):
+    participante = participante_ativo()
+    assert participante.pode_contribuir()
+    piloto = Piloto.atual()
+    inicio = piloto.aberto_desde
+    piloto.pausado = True
+    piloto.save()
+    assert not participante.pode_contribuir()
+    outro = baker.make(User)
+    convidar(outro)
+    client.force_login(outro)
+    assert "pausa" in client.post("/falae/", {"maioridade": "on"}).content.decode()
+    assert not Participante.objects.filter(usuario=outro).exists()
+    piloto.pausado = False
+    piloto.save()
+    assert piloto.aberto_desde > inicio and participante.pode_contribuir()
+    participante.usuario.groups.clear()
+    assert not participante.pode_contribuir()
+    client.force_login(participante.usuario)
     assert AVISO in client.get("/falae/").content.decode()
 
 
@@ -184,6 +212,16 @@ def test_equipe_nao_cria_grupo_reservado(client, equipe_admin):
     assert outro.name == "Outro"
 
 
+def test_sem_acesso_apos_perder_grupo(client):
+    participante = participante_ativo()
+    client.force_login(participante.usuario)
+    assert "Combinados do piloto" in client.get("/falae/participacao/").content.decode()
+    participante.usuario.groups.clear()
+    resposta = client.get("/falae/participacao/", follow=True)
+    assert AVISO in resposta.content.decode() and "Combinados do piloto" not in resposta.content.decode()
+    assert client.get("/falae/perfil/").url == "/falae/"
+
+
 def test_admin_preserva_edicao_de_usuario_fora_do_grupo(client, equipe_admin):
     usuario = baker.make(User)
     grupo = Group.objects.create(name="Grupo comum")
@@ -196,6 +234,17 @@ def test_admin_preserva_edicao_de_usuario_fora_do_grupo(client, equipe_admin):
     assert client.post(url, dados).status_code == 302
     usuario.refresh_from_db()
     assert usuario.check_password(dados["password1"])
+
+
+def test_entrada_nao_desativa_csrf():
+    navegador = Client(HTTP_USER_AGENT="Teste", enforce_csrf_checks=True)
+    usuario = baker.make(User)
+    convidar(usuario)
+    abrir_piloto()
+    navegador.force_login(usuario)
+    for caminho in ("/falae/", "/falae/participacao/", "/falae/perfil/"):
+        assert navegador.post(caminho, {"maioridade": "on"}).status_code == 403
+    assert not Participante.objects.exists()
 
 
 @pytest.mark.parametrize("caminho", ["/home/", "/colabore/"])

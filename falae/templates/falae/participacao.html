@@ -1,0 +1,37 @@
+{% extends "falae/base.html" %}
+{% block title %}Como participar do Falaê | Brasil.IO{% endblock %}
+{% block falae %}
+  <article class="falae-leitura">
+    <h1>Como participar do Falaê</h1>
+    {% if condicoes %}
+      <p>Versão {{ condicoes.pk }}, publicada em {{ condicoes.publicada_em|date:"d/m/Y" }}.</p>
+      {% for lista, linhas in blocos %}
+        {% if lista %}
+          <ul class="browser-default falae-combinados">
+            {% for linha in linhas %}<li>{{ linha }}</li>{% endfor %}
+          </ul>
+        {% else %}
+          {% for linha in linhas %}<p>{{ linha }}</p>{% endfor %}
+        {% endif %}
+      {% endfor %}
+      <p><a href="{% url 'falae:privacidade' %}">Aviso de privacidade do robô</a></p>
+      {% if pausado %}
+        <p class="falae-aviso">A coleta está em pausa.</p>
+      {% elif aceitou %}
+        <p class="falae-aviso">Seu aceite continua válido.</p>
+      {% elif form %}
+        <form method="post" class="falae-painel" action="{% url 'falae:participacao' %}">
+          {% csrf_token %}
+          {{ form.condicoes }}
+          {% include "falae/_confirmacao.html" with campo=form.aceito %}
+          <button type="submit" class="btn indigo darken-2">Confirmar participação</button>
+        </form>
+      {% else %}
+        <p>Antes de aceitar, confirme na página inicial que já completou 18 anos.</p>
+      {% endif %}
+    {% else %}
+      <p>Os combinados ainda não foram publicados.</p>
+    {% endif %}
+    <p><a href="{% url 'falae:inicio' %}">Voltar ao Falaê</a></p>
+  </article>
+{% endblock %}

@@ -15,6 +15,7 @@ BRASILIO_API_HOST = config("BRASILIO_API_HOST", default="api.brasil.io")
 DATABASE_STATEMENT_TIMEOUT = config("DATABASE_STATEMENT_TIMEOUT", default=25000, cast=int)  # miliseconds
 DATETIME_FORMAT = "d \\d\\e F \\d\\e Y \\à\\s H:i:s"
 DATE_FORMAT = "d \\d\\e F \\d\\e Y"
+FALAE_PROXIES_CONFIAVEIS = config("FALAE_PROXIES_CONFIAVEIS", cast=Csv(), default="")
 FERNET_KEY = config("FERNET_KEY")
 LANGUAGE_CODE = "pt-br"
 MEDIA_ROOT = config("MEDIA_ROOT", default=str(BASE_DIR / "public" / "media"))

@@ -17,3 +17,45 @@ PY
 ```
 
 Em uma instalação nova, espere zero permissões, zero contas e coleta pausada. Numa atualização, não apague associações existentes. Confira as permissões antes de convidar alguém. Sem registro de controle, o site considera a coleta pausada e não cria nada ao abrir uma página.
+
+No Django Admin, como superusuário:
+
+1. Em "Falaê" > "Combinados", adicione uma versão. O formulário abre com o texto inicial ou a última publicação. Revise o conteúdo e salve sem publicar para manter um rascunho. Para obter uma lista, inicie cada item com `- `.
+2. Na primeira versão, escolha "Sim, mudaram as condições", marque "Publicar esta versão ao salvar" e salve. O texto publicado não pode ser editado. A primeira publicação cria o controle do piloto, ainda pausado.
+3. Confira os serviços do piloto, a privacidade do armazenamento e o IP de origem antes de ativar a coleta real. Em "Controle do piloto", abra o registro, desmarque "Coleta pausada" e salve. Para suspender, marque a opção e salve novamente. A pausa não apaga arquivos nem revoga convites.
+4. Em "Usuários", procure a conta ativa pelo nome de usuário, inclua o grupo "Falaê" e salve. Envie pessoalmente o endereço `/falae/`. Não há e-mail automático nem código de convite.
+
+Para testar, use outra sessão com a conta convidada. Entre em `/falae/`, declare que já completou 18 anos e clique em "Ler os combinados". Leia a versão vigente, marque o aceite e confirme a participação. Preencha os cinco campos e salve. O ano de nascimento deve estar entre o ano atual menos 110 e o ano atual menos 18, inclusive. O ano sozinho não substitui a declaração de maioridade. O próximo passo é vincular o Telegram. Só o titular da conta pode alterar o perfil. Cada alteração cria uma versão que só vale para envios futuros. Se o Telegram e a edição indicarem o mesmo segundo, vale o perfil existente no início daquele segundo.
+
+Antes de tocar um trecho em uma reunião fechada do piloto, confira se a versão aceita na Web para aquela gravação abrange esse uso. Se não abranger ou houver dúvida, não toque o trecho. Para incluir essa finalidade, publique uma nova versão e exija novo aceite, sem alterar as versões anteriores. Não há pedido de autorização à parte no Telegram. Só podem ouvir os responsáveis que já têm acesso às gravações. O aceite não autoriza publicar os áudios nem usá-los para treinar modelos.
+
+Mudanças nas condições de participação exigem novo aceite. Até a confirmação, ficam suspensos os lembretes e os novos áudios, mas continuam disponíveis a consulta e a exclusão. Uma correção editorial não dispensa uma renovação pendente. Para suspender uma conta, retire-a do grupo. A alteração vale na próxima requisição: as tabelas do Falaê e a relação `auth_user_groups` ficam fora do Cachalot. Consultas só a `auth_user` continuam elegíveis para _cache_. A página inicial ainda oferece o caminho de exclusão a quem participou. A conta do Brasil.IO não deve ser removida para atender a um pedido de exclusão do Falaê.
+
+## Conferir a origem do aceite
+
+O aceite identifica a versão dos combinados em `Aceite.condicoes` e guarda um único IPv4 ou IPv6 em `Aceite.ip_origem`, nunca a sequência de cabeçalhos nem o navegador. A identificação é exclusiva do aceite e não muda os limites de requisições do Brasil.IO.
+
+- Em acesso direto, sem cabeçalhos de encaminhamento, usa-se `REMOTE_ADDR`. O padrão `FALAE_PROXIES_CONFIAVEIS=` não confia em nenhum intermediário.
+- A presença de `Forwarded`, `X-Real-IP`, `X-Forwarded-For` ou `CF-Connecting-IP` num acesso direto impede o aceite. Não use o valor desses cabeçalhos para identificar um cliente que pode defini-los livremente.
+- Se o último salto estiver em `FALAE_PROXIES_CONFIAVEIS`, o Django exige um único IP em `X-Forwarded-For`, fora das redes de intermediários. Listas, endereços inválidos ou cabeçalho ausente impedem o aceite. `CF-Connecting-IP` nunca é usado diretamente. A variável aceita IPs ou redes CIDR separados por vírgulas. Prefira os endereços exatos dos proxies, não toda a rede dos containers. Em desenvolvimento, configure `docker/env/web.local` e recrie o serviço apenas se houver um proxy validado.
+
+Em `srv/nginx.conf.sigil`, os dois blocos substituem `X-Forwarded-For` por `$remote_addr`. Isso não demonstra de quem é o endereço em produção. Antes de configurar a variável, confira no host do Dokku:
+
+```sh
+set -o pipefail
+sudo nginx -T 2>&1 | grep -E 'server_name|real_ip_header|real_ip_recursive|set_real_ip_from|proxy_set_header (X-Forwarded-For|CF-Connecting-IP)'
+```
+
+Confira localmente a origem das conexões ao Nginx e ao container, os intervalos efetivamente autorizados da Cloudflare e se a origem pode receber tráfego direto. Não copie a saída para relatórios. A borda precisa descartar cabeçalhos enviados pelo cliente e substituir `X-Forwarded-For` pelo endereço verificado. Se um intermediário puder chegar sem cabeçalhos, se o endereço ainda for de um proxy ou se houver dúvida, mantenha o piloto pausado. Ter uma lista vazia não basta para identificar um intermediário invisível.
+
+Em ambiente controlado, com a mesma cadeia de encaminhamento, use contas de teste distintas para cada caso. Compare o endereço de saída conhecido de cada conexão com o mostrado no detalhe do aceite no Admin. Não compartilhe endereços, cookies, capturas de tela ou conteúdo de requisições.
+
+1. Repita o fluxo de ingresso por IPv4 e IPv6, pela entrada pública e pela origem direta, se acessível. Acesso direto à origem pode estar bloqueado; registre esse resultado separadamente.
+2. Em outra conta, nas ferramentas do navegador, edite e reenvie o POST de aceite antes de concluir o ingresso, acrescentando `X-Forwarded-For: 192.0.2.1` e `CF-Connecting-IP: 2001:db8::1`. Use uma conexão de teste que não tenha esses endereços. O único resultado aceitável é recusa ou gravação do endereço verificado, nunca um valor injetado. Um aceite anterior da mesma versão torna o reenvio inconclusivo; use sempre um aceite ainda pendente.
+3. Em réplica descartável, simule o último salto sem `X-Forwarded-For`, com um valor inválido e com dois endereços separados por vírgula. Os três casos devem falhar sem criar aceite. Para repetir os testes automatizados no container:
+
+```sh
+pytest -q falae/tests/test_aceite.py -k 'ip_'
+```
+
+Registre apenas totais por caminho: coincidências, recusas esperadas, bloqueios de acesso direto e divergências. Resolva toda divergência antes de abrir o piloto. Não use IPs reais em evidências ou arquivos de teste.

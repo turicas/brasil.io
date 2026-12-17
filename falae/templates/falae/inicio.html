@@ -3,7 +3,31 @@
   <div class="falae-leitura">
     <h1>Falaê</h1>
     <p class="falae-destaque">Queremos conhecer os diferentes jeitos de falar Português. Neste piloto, você pode contribuir com mensagens de voz pelo Telegram.</p>
-    <h2>A coleta está em pausa</h2>
-    <p>Seu convite continua valendo. Quando a coleta reabrir, volte a esta página para participar.</p>
+    {% if etapa != "aceite" %}<p><a href="{% url 'falae:participacao' %}">Como participar do Falaê</a></p>{% endif %}
+    <div class="falae-painel">
+      {% if etapa == "pausa" %}
+        <h2>A coleta está em pausa</h2>
+        <p>Seu convite continua valendo. Quando a coleta reabrir, volte a esta página para participar.</p>
+      {% elif etapa == "maioridade" %}
+        <h2>Você já completou 18 anos?</h2>
+        <form method="post" action="{% url 'falae:inicio' %}">
+          {% csrf_token %}
+          {% include "falae/_confirmacao.html" with campo=form.maioridade %}
+          <button type="submit" class="btn indigo darken-2">Ler os combinados</button>
+        </form>
+      {% elif etapa == "aceite" %}
+        <h2>Confira os combinados do piloto</h2>
+        <a href="{% url 'falae:participacao' %}" class="btn indigo darken-2">Como participar do Falaê</a>
+      {% elif etapa == "perfil" %}
+        <h2>Seu perfil de fala</h2>
+        <p>Com o sotaque de qual lugar você mais se identifica?</p>
+        <a class="btn indigo darken-2" href="{% url 'falae:perfil' %}">Preencher perfil</a>
+      {% else %}
+        <h2>Falta vincular sua conta do Telegram</h2>
+        <div class="falae-acoes">
+          <a href="{% url 'falae:perfil' %}">Revisar perfil</a>
+        </div>
+      {% endif %}
+    </div>
   </div>
 {% endblock %}
