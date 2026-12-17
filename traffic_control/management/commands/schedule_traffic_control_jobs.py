@@ -25,12 +25,25 @@ class Command(BaseCommand):
         print(f"Task {func.__name__} scheduled as {job}")
 
     def handle(self, *args, **kwargs):
+        tarefas = (
+            (tasks.persist_blocked_requests_task, 300),
+            (tasks.update_blocked_ips_task, 3600),
+            (tasks.deactivate_abusive_users_task, 3600),
+        )
+        nomes = {f"{func.__module__}.{func.__qualname__}" for func, _ in tarefas}
+
+        # O rq-scheduler compartilha a agenda entre todas as filas do mesmo banco Redis.
         for job in self.scheduler.get_jobs():
-            self.scheduler.cancel(job)
+            if (
+                job.origin == self.scheduler.queue_name
+                and "interval" in job.meta
+                and "repeat" not in job.meta
+                and job.func_name in nomes
+            ):
+                self.scheduler.cancel(job)
 
         # Adia 5min para dar margem ao restart de worker/scheduler. Sem isso, workers ainda com `tasks` da versão
         # anterior podem pegar um job recém-criado e quebrar.
         primeira_execucao = timezone.now() + timedelta(minutes=5)
-        self.schedule(tasks.persist_blocked_requests_task, 300, primeira_execucao)
-        self.schedule(tasks.update_blocked_ips_task, 3600, primeira_execucao)
-        self.schedule(tasks.deactivate_abusive_users_task, 3600, primeira_execucao)
+        for func, interval in tarefas:
+            self.schedule(func, interval, primeira_execucao)
