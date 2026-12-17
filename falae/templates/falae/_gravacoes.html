@@ -1,0 +1,21 @@
+{% load tempo_falae l10n %}
+  {% for audio in pagina %}
+    <article>
+      <h3 class="flow-text" id="gravacao-{{ audio.pk }}">
+        <time datetime="{{ audio.enviado_em|date:'c' }}">{{ audio.enviado_em|date:'d/m/Y, H:i:s' }}</time>
+        ({{ audio.duracao_ms|duracao }})
+      </h3>
+      <div class="falae-acoes">
+        {% if audio.rejeitada %}
+          <span>Fora da coleta. Esta gravação não conta nos totais. Você ainda pode excluí-la.</span>
+        {% else %}
+          <audio controls preload="none" controlslist="nodownload"
+                 aria-labelledby="gravacao-{{ audio.pk }}" src="{% url 'falae:ouvir' audio.pk %}">
+            Seu navegador não oferece reprodução de áudio.
+          </audio>
+        {% endif %}
+        <a href="{% url 'falae:excluir' audio.pk %}?pagina={{ pagina.number|unlocalize }}"
+           aria-describedby="gravacao-{{ audio.pk }}">Excluir esta gravação</a>
+      </div>
+    </article>
+  {% endfor %}

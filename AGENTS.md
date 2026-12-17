@@ -19,8 +19,8 @@ A configuração local fica em `docker/env/<servico>.local`, é ignorada pelo Gi
 ## Arquitetura
 
 - `project/settings.py` contém as configurações específicas do Brasil.IO e importa `project/base_settings.py`, que é a base de configuração do [cookiecutter-dokku-django](https://github.com/PythonicCafe/cookiecutter-dokku-django). Não mova configurações do projeto para o arquivo base sem necessidade comprovada.
-- As apps do projeto são `api`, `brasilio_auth`, `core`, `covid19`, `dashboard` e `traffic_control`. Preserve suas fronteiras ao implementar uma mudança.
-- O serviço `web` inicia migrações e a aplicação HTTP. `worker` e `mail-worker` reutilizam a imagem e executam processamento assíncrono; `messaging` é Redis, `db` é PostgreSQL, `storage` é MinIO e `mail` (local) é MailHog.
+- As apps do projeto são `api`, `brasilio_auth`, `core`, `covid19`, `dashboard`, `falae` e `traffic_control`. Preserve suas fronteiras ao implementar uma mudança.
+- O serviço `web` inicia migrações e a aplicação HTTP. `scheduler` enfileira as tarefas periódicas do RQ; `worker` atende `default`, `telegram-worker` atende `telegram`, `falae-worker` atende `falae` e `mail-worker` envia e-mails; `messaging` é Redis, `db` é PostgreSQL, `storage` é MinIO e `mail` (local) é MailHog.
 - Dados de datasets são importados por comandos Django. Não versionar arquivos baixados, bancos, dados em `docker/data/`, credenciais ou arquivos `.local`.
 
 ## Python e Django

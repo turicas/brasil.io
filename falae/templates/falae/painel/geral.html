@@ -1,0 +1,44 @@
+{% extends "falae/painel/base.html" %}
+{% load tempo_falae l10n %}
+
+{% block titulo_painel %}Painel geral do Falaê{% endblock %}
+{% block atalhos %}
+  <a href="{% url 'falae:inicio' %}">Minhas gravações</a>
+{% endblock %}
+{% block indicador %}
+  <div><dt>Pessoas com gravações</dt><dd>{{ totais.pessoas }}</dd></div>
+{% endblock %}
+{% block marco %}
+  <div class="falae-meta">
+    <strong id="meta">Meta coletiva: 10 horas</strong>
+    <span>{{ percentual }}%</span>
+  </div>
+  <progress aria-labelledby="meta" max="100" value="{{ progresso|unlocalize }}">{{ percentual }}%</progress>
+  {% if progresso == 100 %}<p>Meta alcançada! Não há limite de envios.</p>{% endif %}
+{% endblock %}
+{% block detalhe %}
+  <section class="falae-painel">
+    <h2>De onde vêm os sotaques?</h2>
+    <p>Cada áudio conta para a UF que a pessoa escolheu como referência do sotaque na época do envio.</p>
+    {% if localidades %}
+      <table class="falae-localidades">
+        <caption>Tempo de gravação e quantidade de áudios por localidade</caption>
+        <thead><tr><th scope="col">Localidade</th><th scope="col">Tempo</th><th scope="col">Áudios</th></tr></thead>
+        <tbody>
+          {% for local in localidades %}
+            <tr>
+              <th scope="row">{{ local.nome }}</th>
+              <td>{{ local.duracao_ms|duracao }}
+                <progress aria-hidden="true" max="{{ totais.duracao_ms|unlocalize }}" value="{{ local.duracao_ms|unlocalize }}"></progress>
+              </td>
+              <td>{{ local.audios }}</td>
+            </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+      <p>Só mostramos grupos de pelo menos cinco pessoas. Para proteger grupos menores, podemos reunir ou omitir localidades. Por isso, a soma pode ser menor que o total.</p>
+    {% else %}
+      <p>Ainda não dá para mostrar a distribuição por UF sem expor grupos pequenos. Cada grupo precisa ter pelo menos cinco pessoas.</p>
+    {% endif %}
+  </section>
+{% endblock %}

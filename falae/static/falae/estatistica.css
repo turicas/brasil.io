@@ -1,0 +1,22 @@
+.falae-estatistica { font-variant-numeric: tabular-nums; }
+.falae-periodos, .falae-totais { display: flex; flex-wrap: wrap; gap: .75rem; }
+.falae-periodos a, .falae-totais div {
+  padding: .75rem 1rem;
+  border: 1px solid var(--hairline-color);
+  border-radius: .35rem;
+  background: var(--darkened-bg);
+}
+.falae-periodos [aria-current] { font-weight: bold; border-color: currentColor; }
+.falae-totais { margin-block: 1.5rem; }
+.falae-totais div { flex: 1 1 11rem; }
+.falae-totais dd { font-size: 1.3rem; font-weight: bold; margin: .4rem 0 0; }
+.falae-estatistica .module { margin-bottom: 2rem; }
+.falae-estatistica .module p { line-height: 1.5; padding-inline: .5rem; }
+.falae-estatistica .module table { width: 100%; }
+.falae-estatistica .module tr:nth-child(even) { background-color: var(--darkened-bg); }
+.falae-estatistica .module th { text-align: left; }
+.falae-estatistica summary { cursor: pointer; }
+.falae-estatistica details ul { padding-left: .5rem; overflow-wrap: anywhere; }
+.falae-rolagem { min-width: 0; overflow-x: auto; }
+.falae-estatistica :focus-visible { outline: 2px solid currentColor; outline-offset: -2px; }
+.falae-distribuicoes { display: grid; gap: 1rem; grid-template-columns: repeat(auto-fit, minmax(min(27rem, 100%), 1fr)); }

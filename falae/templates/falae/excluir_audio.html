@@ -1,0 +1,37 @@
+{% extends 'falae/base.html' %}
+{% load tempo_falae %}
+{% block falae %}
+  <h1>Excluir {% if gravacao %}gravação{% else %}todas as gravações{% endif %}</h1>
+  <div class="falae-painel">
+    {% if erro %}<p class="falae-aviso" id="erro-confirmacao" role="alert">{{ erro }}</p>{% endif %}
+    {% if gravacao or quantidade %}
+      {% if gravacao %}
+        <p>Gravação de {{ gravacao.enviado_em|date:'d/m/Y' }} às {{ gravacao.enviado_em|date:'H:i:s' }},
+          com duração de {{ gravacao.duracao_ms|duracao }}.</p>
+      {% else %}
+        <p>Gravações a excluir: {{ quantidade }}. Duração total: {{ total|duracao }}
+          (horas:minutos:segundos).</p>
+      {% endif %}
+      <p>Ao confirmar, você perde o acesso aos arquivos. A exclusão também vale para gravações fora da coleta.
+        A remoção dos arquivos pode levar alguns minutos. Não dá para desfazer.</p>
+      <p>Guardamos os metadados, como datas, duração, versão do perfil e registro da exclusão.
+        Seu perfil e o vínculo com o Telegram continuam. As mensagens no Telegram não serão apagadas.</p>
+      <form method="post">
+        {% csrf_token %}
+        {% if not gravacao %}
+          <input type="hidden" name="selecao" value="{{ selecao }}">
+          <label for="confirmacao">Digite EXCLUIR para confirmar</label>
+          <input id="confirmacao" name="confirmacao" type="text" required autocomplete="off"
+                 {% if erro %}aria-invalid="true" aria-describedby="erro-confirmacao"{% endif %}>
+        {% endif %}
+        <div class="falae-acoes">
+          <a href="{{ voltar }}">Cancelar</a>
+          <button class="btn red darken-4" type="submit">Confirmar exclusão</button>
+        </div>
+      </form>
+    {% else %}
+      <p>Você não tem gravações disponíveis para excluir.</p>
+      <a href="{{ voltar }}">Voltar</a>
+    {% endif %}
+  </div>
+{% endblock %}

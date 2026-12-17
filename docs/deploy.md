@@ -293,10 +293,14 @@ git push dokku main
 
 Para finalizar as configurações iniciais, conecte novamente no servidor e execute:
 
-```shell
-dokku letsencrypt:set $APP_NAME email "$LETSENCRYPT_EMAIL"
-dokku letsencrypt:enable $APP_NAME
-dokku ps:scale $APP_NAME web=1 scheduler=1 mail-worker=1 worker=2
+```bash
+set -euo pipefail
+echo "-----> Habilitando HTTPS"
+dokku letsencrypt:set "$APP_NAME" email "$LETSENCRYPT_EMAIL"
+dokku letsencrypt:enable "$APP_NAME"
+echo "-----> Iniciando os processos da aplicação"
+dokku ps:scale "$APP_NAME" web=1 scheduler=1 mail-worker=1 worker=2 telegram-worker=1 falae-worker=1
+# Confira as três filas depois de dois ciclos do despacho.
 ```
 
 Aplicação instalada e rodando! Para criar um superusuário no Django:
@@ -305,6 +309,148 @@ Aplicação instalada e rodando! Para criar um superusuário no Django:
 dokku run $APP_NAME python manage.py createsuperuser
 ```
 
+
+## Falaê
+
+Antes de abrir a coleta, confira a [instalação do Falaê](../falae/README.md#instalação-e-operação), incluindo o armazenamento privado, o agendador RQ, a origem do IP e a proteção do segredo do Telegram nos registros.
+
+### Publicação das filas RQ
+
+As três filas usam o mesmo banco de `REDIS_TASKS_URL`. Não troque de Redis nem copie tarefas para o Redis de _cache_. Há um único `scheduler` para todas as filas. `web` atende HTTP e `mail-worker` roda `runmailer_pg`; nenhum deles substitui um executor RQ.
+
+| Fila | Processo e réplicas | O que conferir |
+| --- | --- | --- |
+| `default` | `worker` (2) | Tarefas anteriores do Brasil.IO, inclusive as três rotinas do controle de tráfego. |
+| `telegram` | `telegram-worker` (1) | Mensagens, comandos, botões, vínculo, respostas e envio de lembretes. |
+| `falae` | `falae-worker` (1) | Despacho, recuperação, seleção de lembretes, transferência, análise com FFmpeg, armazenamento e exclusão de áudios. |
+
+Em uma instalação do Brasil.IO do zero, use a escala completa do bloco de configuração inicial. Deixe os dois segredos do robô sem configuração até concluir a [verificação de privacidade e sigilo](../falae/docs/telegram.md#antes-de-ligar-a-entrega). O nome padrão `brasil_io_bot` não ativa a integração. Defina `FALAE_FERNET_KEY` por um canal de segredos nos processos Web e RQ se quiser uma chave própria para os valores temporários. Na ausência dessa variável, a aplicação deriva a chave de `SECRET_KEY`. Não informe segredos na linha de comando.
+
+#### Primeira publicação do Falaê em um Brasil.IO existente
+
+O procedimento abaixo pressupõe que o Brasil.IO já tem `worker=2`, `scheduler=1` e pelo menos uma instância de `web` e `mail-worker`. Confirme a escala com `dokku ps:scale "$APP_NAME"` e a execução com `dokku ps:report "$APP_NAME"`. Não deve haver instalação anterior do Falaê, despacho registrado, tarefas nas filas novas nem credenciais do robô. Se já existir uma agenda do Falaê, use o procedimento de [migração da fila única](#migração-da-fila-única).
+
+Publique o código com a coleta pausada. Antes de iniciar os novos executores, confira as cinco migrações do Falaê, as 80 perguntas, a pausa e a ausência das credenciais. No servidor, acrescente **somente** os dois processos novos para não reduzir as réplicas já configuradas:
+
+```bash
+set -euo pipefail
+echo "-----> Iniciando os executores das duas novas filas"
+dokku ps:scale "$APP_NAME" telegram-worker=1 falae-worker=1
+echo "-----> Conferindo as réplicas e os processos em execução"
+timeout 20 dokku ps:scale "$APP_NAME"
+timeout 20 dokku ps:report "$APP_NAME"
+# Aguarde os dois primeiros despachos antes de conferir o RQ.
+```
+
+Se a escala já foi aplicada pelo roteiro de primeira publicação, não repita o comando de alteração. Compare os demais processos com a escala inicial e [confira os dois ciclos do RQ](../falae/docs/verificacao.md#5-rq-e-agendador). Em caso de falha após o envio da versão ou durante a alteração da escala, verifique o que já foi aplicado antes de continuar. Não repita a primeira publicação nem abra a coleta para testar o agendador.
+
+#### Migração da fila única
+
+As migrações desta primeira publicação não atualizam bancos de ensaio com os mesmos números de migração e nomes de tabelas diferentes. Não faça a troca de filas sobre um esquema antigo do Falaê sem uma transição de dados validada. O procedimento abaixo trata das filas, não da conversão do banco.
+Para **migrar da fila única**, reserve uma janela curta. Guarde a versão anterior, confira a compatibilidade das migrações e tenha cópias recuperáveis do PostgreSQL e do Redis de tarefas. Não execute duas publicações ao mesmo tempo.
+
+1. **Meça antes da troca.** No servidor Dokku, defina `APP_NAME` como na instalação e execute o bloco de [consumo e filas](#consumo-e-filas). Guarde as contagens, não o conteúdo das tarefas. Mantenha esse terminal aberto.
+2. **Suspenda os produtores.** Pause o piloto e interrompa temporariamente a entrada de eventos na borda, sem confirmar entregas não processadas. Pausar a coleta não bloqueia comandos nem exclusões. Suspenda também os disparos manuais. Execute `dokku ps:scale "$APP_NAME" scheduler=0` e confirme a parada. Isso também atrasa o controle de tráfego. Deixe os dois `worker` terminarem o trabalho; repita `medir_rq` até não haver tarefas aguardando, em trânsito ou em execução na `default`. Investigue falhas antes de prosseguir.
+3. **Publique a nova versão com o agendador parado.** `bin/release.sh` aplica as migrações, reinstala as três recorrências de tráfego em `default`, tenta criar os _buckets_ e roda `agendar_falae`. Uma falha em `create_buckets` não interrompe a publicação: confira o MinIO separadamente. Não inicie outro `rqscheduler`.
+4. **Confira a transição e aplique a escala.** A agenda é compartilhada. Para `falae-despacho` já agendado como `falae.despacho.executar` na `default`, o instalador muda apenas `origin` para `falae`, mantendo ID e horário. A próxima execução pode estar vencida. Uma instalação nova marca a primeira para cinco minutos depois. As recorrências do controle de tráfego ganham novos IDs e recomeçam em cinco minutos. Confira [o que cada instalador administra](agendamento-rq.md).
+
+Alterar `origin` não transfere IDs que já estão na lista da fila. Não replique tarefas avulsas manualmente. Confira também os envios avulsos agendados para mais tarde. A versão que consumirá cada tarefa precisa reconhecer a função e seus argumentos. Se o próprio despacho ainda estiver na fila ou em execução, aguarde a conclusão antes da troca: o agendador reutiliza o ID e pode sobrescrever a origem. Não limpe o Redis nem cancele a agenda inteira.
+
+```bash
+set -euo pipefail
+echo "-----> Iniciando os dois novos executores e retomando o agendador"
+dokku ps:scale "$APP_NAME" telegram-worker=1 falae-worker=1 scheduler=1
+echo "-----> Conferindo a escala e os processos em execução"
+timeout 20 dokku ps:report "$APP_NAME"
+# Aguarde dois despachos da nova versão antes de avaliar a saúde.
+```
+
+### Consumo e filas
+
+No servidor, use Bash. A consulta também serve antes da migração: lê as três filas pelo nome, mesmo se a versão anterior conhecer apenas a `default`. Os registros do RQ podem incluir tarefas expiradas ainda sem limpeza. O bloco não executa essa limpeza.
+
+```bash
+set -euo pipefail
+: "${APP_NAME:?Defina o nome da aplicação Dokku}"
+medir_rq() {
+    echo "-----> CPU e memória por container e memória disponível no servidor"
+    timeout 20 sudo docker stats --no-stream --format '{{.Name}} {{.CPUPerc}} {{.MemUsage}}'
+    free -h
+    echo "-----> Filas, destino do despacho e conexões nos serviços compartilhados"
+    timeout 120 dokku run "$APP_NAME" python manage.py shell -c '
+from django.conf import settings
+from django.db import connection
+from redis import Redis
+from rq import Queue
+from rq.job import Job
+from rq_scheduler import Scheduler
+with Redis.from_url(settings.REDIS_TASKS_URL, socket_timeout=3, socket_connect_timeout=3) as cliente:
+    for nome in ("default", "telegram", "falae"):
+        fila = Queue(nome, connection=cliente)
+        print(nome, "aguardando", fila.count, "em trânsito", cliente.llen(fila.intermediate_queue.key),
+              "em execução", cliente.zcard(fila.started_job_registry.key),
+              "falhas", cliente.zcard(fila.failed_job_registry.key))
+    codigo = "falae-despacho"
+    print(codigo, "origem", cliente.hget(Job.key_for(codigo), "origin"),
+          "próximo (Unix)", cliente.zscore(Scheduler.scheduled_jobs_key, codigo))
+    info = cliente.info("clients")
+    print("Redis: clientes e limite", info["connected_clients"], info.get("maxclients", "não informado"))
+with connection.cursor() as cursor:
+    cursor.execute("SELECT count(*), current_setting(%s) FROM pg_stat_activity WHERE backend_type = %s",
+                   ["max_connections", "client backend"])
+    print("PostgreSQL: conexões e limite", *cursor.fetchone())'
+}
+medir_rq
+# Repita medir_rq no mesmo terminal em repouso, sob carga e depois do teste.
+```
+
+Compare as amostras com as anteriores à publicação, inclusive durante o processamento de voz. As conexões são totais por servidor, incluem a própria medição e não medem apenas os _workers_. Reserve margem para o tráfego Web, conexões reservadas e reinícios. Se a memória disponível cair continuamente, houver encerramento por falta de memória, conexões perto do limite, novas falhas ou filas que não voltam ao nível anterior, mantenha a coleta pausada. Não aumente a escala sem medir novamente.
+
+```bash
+echo "-----> Conferindo consumo, três filas e os dois últimos despachos"
+medir_rq
+timeout 120 dokku run "$APP_NAME" python manage.py verificar_falae rq
+# Repita após dois minutos e compare os horários e as pendências.
+```
+
+Exija `agendadores: 1`, `despacho_na_falae: true`, `ok: true` e dois itens em `ciclos` com sucesso em todas as operações habilitadas **depois** da troca. Confira `filas.<nome>.workers` na proporção 2/1/1 da tabela e acompanhe `pendentes`. O comando falha se qualquer fila estiver sem executor, mas não exige duas réplicas da `default` nem comprova entrega. Confira uma execução do controle de tráfego e, em ambiente isolado, uma resposta a comando durante a análise de uma voz e a resposta posterior ao áudio. Siga o [roteiro de verificação](../falae/docs/verificacao.md#5-rq-e-agendador) antes de reabrir a coleta.
+
+### Reversão para a fila única
+
+Suspenda as entradas como na publicação. Com a **versão nova** ainda instalada, pare somente o `scheduler`. Mantenha os quatro executores até esvaziar as três filas, inclusive as respostas geradas pelo processamento de voz. Use `medir_rq` novamente; se houver tarefas em trânsito, em execução ou falhas novas, interrompa a reversão e investigue. Não reenvie mensagens com entrega incerta. Confirme que a versão de destino pode ler o esquema e os dados atuais; não reverta migrações automaticamente.
+
+**Republicar a versão anterior não basta.** O instalador antigo não altera a origem de um ID já agendado. Com produtores e agendador parados e filas drenadas, faça a troca abaixo no mesmo terminal. Ela verifica o ID, a função e a recorrência antes de devolver somente o despacho à `default`, sem mudar o horário.
+
+```bash
+set -euo pipefail
+echo "-----> Desligando os executores das filas já drenadas"
+dokku ps:scale "$APP_NAME" scheduler=0 telegram-worker=0 falae-worker=0
+echo "-----> Devolvendo a recorrência do Falaê à fila default"
+timeout 120 dokku run "$APP_NAME" python manage.py shell -c '
+import django_rq
+from rq.job import Job
+agenda = django_rq.get_scheduler("default")
+codigo = "falae-despacho"
+tarefa = Job.fetch(codigo, connection=agenda.connection)
+if (codigo not in agenda or tarefa.func_name != "falae.despacho.executar" or
+        tarefa.origin not in ("falae", "default") or tarefa.meta.get("interval") != 60 or "repeat" in tarefa.meta):
+    raise RuntimeError("Recorrência inesperada. Confira a agenda antes de prosseguir.")
+agenda.connection.hset(tarefa.key, "origin", "default")'
+medir_rq
+# Confirme a origem default e o mesmo horário antes de publicar a versão anterior.
+```
+
+Se a troca falhar, não religue o agendador sem corrigir o destino. Para permanecer na versão nova, execute `dokku run "$APP_NAME" python manage.py agendar_falae` e reaplique a escala nova. Para concluir a reversão, publique a versão anterior com o agendador ainda parado. Só depois execute:
+
+```bash
+echo "-----> Retomando a escala da versão de fila única"
+dokku ps:scale "$APP_NAME" web=1 scheduler=1 mail-worker=1 worker=2
+timeout 20 dokku ps:report "$APP_NAME"
+medir_rq
+# Verifique duas execuções novas na default antes de reabrir a entrada de eventos.
+```
+
+Confira os horários e os resultados de `falae.despacho.executar` na `default` e o retorno do controle de tráfego. Use o diagnóstico da versão restaurada: a versão de três filas rejeita o destino `default`. Acompanhe também as pendências no banco; zerar uma fila não comprova entrega nem exclusão de arquivos.
 
 ## MinIO
 

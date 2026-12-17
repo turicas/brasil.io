@@ -1,0 +1,31 @@
+{% extends "falae/base.html" %}
+{% load static %}
+{% block title %}Seu perfil de fala | Falaê | Brasil.IO{% endblock %}
+{% block falae %}
+  <div class="falae-leitura">
+    <h1>Seu perfil de fala</h1>
+    <h2>Com o sotaque de qual lugar você mais se identifica?</h2>
+    <p>Pense no seu jeito de falar no dia a dia. Pode ser um lugar diferente de onde você nasceu ou mora hoje.</p>
+    <form method="post" class="falae-painel" action="{% url 'falae:perfil' %}">
+      {% csrf_token %}
+      {% if form.errors %}
+        <div role="alert" class="falae-aviso error">Revise os campos indicados abaixo.{{ form.non_field_errors }}</div>
+      {% endif %}
+      <div class="falae-grade">
+        {% for campo in form %}
+          <div class="falae-campo {% if campo.name == 'municipio' %}falae-linha{% endif %}">
+            {{ campo.label_tag }}
+            {{ campo }}
+            {% if campo.errors %}<div id="{{ campo.auto_id }}_erro">{{ campo.errors }}</div>{% endif %}
+          </div>
+        {% endfor %}
+      </div>
+      <p>Se você editar o perfil, a mudança só vale para os próximos áudios. Os anteriores continuam associados às respostas da época do envio.</p>
+      <div class="falae-acoes">
+        <button type="submit" class="btn indigo darken-2">{% if edicao %}Salvar alterações{% else %}Salvar e continuar{% endif %}</button>
+        <a href="{% url 'falae:inicio' %}">Voltar ao Falaê</a>
+      </div>
+    </form>
+  </div>
+{% endblock %}
+{% block extra_js %}<script src="{% static 'falae/perfil.js' %}"></script>{% endblock %}

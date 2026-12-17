@@ -5,8 +5,12 @@ from django.contrib.admin.views.decorators import staff_member_required
 from django.urls import include, path
 from markdownx.views import ImageUploadView
 
+from falae import entrada
+
 urlpatterns = [
     path("admin/", admin.site.urls),
+    path("falae", entrada.inicio),
+    path("falae/", include("falae.urls")),
     path("api/", include("project.api_urls")),
     path("auth/", include("brasilio_auth.urls", namespace="brasilio_auth")),
     path("covid19/", include("covid19.urls", namespace="covid19")),

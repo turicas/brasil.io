@@ -1,0 +1,77 @@
+.falae-resumo {
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+
+.falae-resumo header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 1rem;
+  margin-bottom: 1.5rem;
+}
+
+.falae-resumo header h1 { margin: 0; }
+.falae-resumo :is(.falae-excluir-tudo, #gravacoes article a) { color: var(--erro); }
+.falae-resumo .falae-painel { margin-block: 1.25rem; }
+.falae-resumo p:last-child { margin-bottom: 0; }
+
+.falae-numeros {
+  display: grid;
+  grid-template-columns: 1.3fr 1fr 1fr;
+  gap: 1.1rem;
+  margin: 0;
+  padding-bottom: 1.2rem;
+  border-bottom: 1px solid var(--borda);
+}
+
+.falae-numeros dt { font-size: 1rem; color: var(--destaque); }
+.falae-numeros dd {
+  color: var(--titulo);
+  font-size: clamp(1.35rem, 3vw, 2rem);
+  font-weight: 600;
+  margin: .2rem 0 0;
+}
+
+.falae-paginas, .falae-meta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: .75rem;
+  margin-top: 1.2rem;
+}
+
+.falae-resumo progress {
+  display: block;
+  width: 100%;
+  height: .9rem;
+  margin-block: .5rem;
+  border: 0;
+  border-radius: var(--raio);
+  overflow: hidden;
+  appearance: none;
+  accent-color: var(--barra);
+  background: var(--trilho);
+}
+
+.falae-resumo progress::-webkit-progress-bar { background: var(--trilho); }
+.falae-resumo progress::-webkit-progress-value { background: var(--barra); }
+.falae-resumo progress::-moz-progress-bar { background: var(--barra); }
+.falae-localidades { table-layout: fixed; }
+.falae-localidades caption { text-align: left; padding-block: .6rem; }
+.falae-localidades th:first-child { width: 32%; }
+.falae-localidades tr > :last-child { text-align: right; width: 24%; }
+.falae-localidades progress { height: .55rem; }
+
+@media (max-width: 700px) {
+  .falae-numeros { grid-template-columns: 1fr 1fr; }
+  .falae-numeros div:first-child { grid-column: 1 / -1; }
+  .falae-numeros div:first-child dd { font-size: 1.75rem; }
+  .falae-localidades :is(td, th) { padding: .75rem .1rem; }
+  .falae-paginas { justify-content: center; }
+  .falae-paginas span { width: 100%; text-align: center; order: -1; }
+}
+
+.falae audio { max-width: 100%; }

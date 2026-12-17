@@ -1,0 +1,123 @@
+{% extends "admin/base_site.html" %}
+{% load static tempo_falae l10n %}
+
+{% block extrastyle %}
+  {{ block.super }}
+  <link rel="stylesheet" href="{% static 'falae/estatistica.css' %}">
+{% endblock %}
+
+{% block breadcrumbs %}
+  <div class="breadcrumbs">
+    <a href="{% url 'admin:index' %}">Início</a> &rsaquo;
+    <a href="{% url 'admin:app_list' app_label='falae' %}">Falaê</a> &rsaquo;
+    <a href="{% url 'admin:falae_participante_changelist' %}">Participantes</a> &rsaquo;
+    {{ title }}
+  </div>
+{% endblock %}
+
+{% block content %}
+<div class="falae-estatistica">
+  <nav class="falae-periodos" aria-label="Período dos envios">
+    <a href="{% url 'admin:falae-estatisticas' %}" {% if not dias %}aria-current="page"{% endif %}>Todo o período</a>
+    {% for opcao in periodos %}
+      <a href="?dias={{ opcao }}" {% if dias == opcao %}aria-current="page"{% endif %}>Últimos {{ opcao }} dias</a>
+    {% endfor %}
+  </nav>
+  <p>Por data de envio{% if dias %}, de {{ inicio|date:"d/m/Y H:i" }} a {{ fim|date:"d/m/Y H:i" }}{% endif %}. Fuso: {{ fuso }}.</p>
+  <dl class="falae-totais">
+    <div><dt>Duração</dt><dd>{{ totais.duracao_ms|duracao }}</dd></div>
+    <div><dt>Áudios disponíveis</dt><dd>{{ totais.audios }}</dd></div>
+    <div><dt>Pessoas que contribuíram</dt><dd>{{ totais.pessoas }}</dd></div>
+    <div><dt>UFs representadas</dt><dd>{{ totais.ufs }}</dd></div>
+  </dl>
+  <section class="module">
+    <h2>Classificação por tempo de gravação</h2>
+    {% if classificacao %}
+      <p>Somente com gravações disponíveis no período. Tempos iguais recebem a mesma posição.</p>
+      <div class="falae-rolagem" tabindex="0" role="region" aria-label="Classificação individual">
+        <table>
+          <thead><tr>
+            <th scope="col">Posição</th><th scope="col">Usuário do Brasil.IO</th><th scope="col">Áudios</th>
+            <th scope="col">Duração</th><th scope="col">Dias</th><th scope="col">Último envio</th>
+          </tr></thead>
+          <tbody>
+            {% for linha in classificacao %}
+              <tr>
+                <td>{{ linha.posicao }}º</td>
+                <th scope="row"><a href="{% url 'admin:falae_participante_change' linha.participante_id %}">{{ linha.usuario }}</a></th>
+                <td><a href="{% url 'admin:falae_audio_changelist' %}?participante__id__exact={{ linha.participante_id|unlocalize }}">{{ linha.audios }} (ver gravações)</a></td>
+                <td>{{ linha.duracao_ms|duracao }}</td><td>{{ linha.dias }}</td>
+                <td>{{ linha.ultima|date:"d/m/Y H:i" }}</td>
+              </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    {% else %}
+      <p>Nenhuma gravação disponível no período.</p>
+    {% endif %}
+  </section>
+  <section class="module">
+    <h2>Adesão ao piloto hoje</h2>
+    {% if etapas.0.quantidade %}
+      <p>Percentuais sobre as contas ativas no grupo Falaê, sem filtro de período. O aceite indica quem já aceitou ao menos uma versão dos combinados.</p>
+      <div class="falae-rolagem" tabindex="0" role="region" aria-label="Etapas de adesão">
+        <table>
+          <thead><tr>
+            <th scope="col">Etapa</th><th scope="col">Contas</th><th scope="col">Percentual</th><th scope="col">Quem ainda não chegou à etapa</th>
+          </tr></thead>
+          <tbody>
+            {% for etapa in etapas %}
+              <tr>
+                <th scope="row">{{ etapa.nome }}</th>
+                <td>{{ etapa.quantidade }}</td><td>{{ etapa.percentual|floatformat:1 }}%</td>
+                <td>
+                  {% if etapa.pendentes %}
+                    <details>
+                      <summary>Ver contas ({{ etapa.pendentes|length }})</summary>
+                      <ul>
+                        {% for conta in etapa.pendentes %}
+                          <li><a href="{% url 'admin:auth_user_change' conta.pk %}">{{ conta.username }}</a></li>
+                        {% endfor %}
+                      </ul>
+                    </details>
+                  {% else %}Nenhuma{% endif %}
+                </td>
+              </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    {% else %}
+      <p>Nenhuma conta ativa no grupo Falaê.</p>
+    {% endif %}
+  </section>
+  <section class="module">
+    <h2>Perfis de fala e gravações</h2>
+    <p>Em "Pessoas", cada convidado ativo com perfil conta uma vez, com os dados atuais e sem filtro de período.
+      Áudios e duração seguem o período selecionado e o perfil na data do envio. País e UF indicam a referência do sotaque.</p>
+    <div class="falae-distribuicoes">
+      {% for distribuicao in distribuicoes %}
+        <div class="falae-rolagem" tabindex="0" role="region" aria-label="{{ distribuicao.titulo }}">
+          <table>
+            <thead><tr>
+              <th scope="col">{{ distribuicao.titulo }}</th><th scope="col">Pessoas</th>
+              <th scope="col">Áudios</th><th scope="col">Duração</th>
+            </tr></thead>
+            <tbody>
+              {% for linha in distribuicao.linhas %}
+                <tr>
+                  <th scope="row">{{ linha.nome|unlocalize }}</th><td>{{ linha.pessoas }}</td>
+                  <td>{{ linha.audios }}</td><td>{{ linha.duracao_ms|duracao }}</td>
+                </tr>
+              {% empty %}
+                <tr><td colspan="4">Sem dados.</td></tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </div>
+      {% endfor %}
+    </div>
+  </section>
+</div>
+{% endblock %}

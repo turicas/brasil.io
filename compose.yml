@@ -33,7 +33,19 @@ services:
     deploy:
       mode: replicated
       replicas: 2
-    command: /app/bin/worker.sh
+    command: /app/bin/worker.sh default
+
+  telegram-worker:
+    <<: *web-common
+    command: /app/bin/worker.sh telegram
+
+  falae-worker:
+    <<: *web-common
+    command: /app/bin/worker.sh falae
+
+  scheduler:
+    <<: *web-common
+    command: /app/bin/scheduler.sh
 
   mail-worker:
     <<: *web-common

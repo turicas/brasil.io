@@ -1,0 +1,7 @@
+{% if form.errors %}
+  <div class="falae-aviso error" role="alert">
+    {{ form.non_field_errors }}
+    {{ campo.errors }}
+  </div>
+{% endif %}
+<p><label for="{{ campo.id_for_label }}">{{ campo }}<span>{{ campo.label }}</span></label></p>

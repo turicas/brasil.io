@@ -1,0 +1,4 @@
+.vinculo .falae-painel { min-width: 0; }
+.vinculo textarea { padding: .5rem; height: 6rem; overflow-wrap: anywhere; }
+.vinculo .qr-telegram { display: block; width: min(100%, 16rem); height: auto; background: var(--fundo); }
+.vinculo [hidden] { display: none; }

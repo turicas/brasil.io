@@ -1,0 +1,37 @@
+{% extends "falae/base.html" %}
+{% load static tempo_falae %}
+
+{% block extra_css %}
+  {{ block.super }}
+  <link rel="stylesheet" href="{% static 'falae/painel.css' %}">
+{% endblock %}
+
+{% block falae %}
+  <div class="falae-resumo">
+    <header>
+      <h1>{% block titulo_painel %}{% endblock %}</h1>
+      <div class="falae-acoes">{% block atalhos %}{% endblock %}</div>
+    </header>
+    {% if pausado or renovar %}
+      <aside class="falae-aviso" aria-label="Situação dos envios">
+        {% if pausado %}
+          <p><strong>A coleta está pausada.</strong> Não estamos recebendo áudios nem enviando lembretes.</p>
+        {% endif %}
+        {% if renovar %}
+          <p><strong>Os combinados mudaram.</strong> Para voltar a contribuir e receber lembretes,
+            <a href="{% url 'falae:participacao' %}">leia e aceite os novos combinados</a>.</p>
+        {% endif %}
+        <p>Você ainda pode ouvir e excluir suas gravações.</p>
+      </aside>
+    {% endif %}
+    <section class="falae-painel" aria-label="Contribuições disponíveis">
+      <dl class="falae-numeros">
+        <div><dt>Tempo de gravação</dt><dd>{{ totais.duracao_ms|duracao }}</dd></div>
+        <div><dt>Áudios disponíveis</dt><dd>{{ totais.audios }}</dd></div>
+        {% block indicador %}{% endblock %}
+      </dl>
+      {% block marco %}{% endblock %}
+    </section>
+    {% block detalhe %}{% endblock %}
+  </div>
+{% endblock %}

@@ -1,0 +1,21 @@
+{% extends "base.html" %}
+{% load static %}
+{% block title %}Falaê | Brasil.IO{% endblock %}
+{% block script %}
+  <meta name="referrer" content="same-origin">
+  <link rel="stylesheet" href="{% static 'falae/base.css' %}">
+  {% block extra_css %}{% endblock %}
+  <script src="{% static 'js/jquery.js' %}"></script>
+  <script src="{% static 'js/materialize.min.js' %}"></script>
+  <script src="{% static 'js/application.js' %}"></script>
+{% endblock %}
+{% block newsletter %}{% endblock %}
+{% block content %}
+  <div class="falae" lang="pt-BR">
+    {% for mensagem in messages %}
+      <p class="falae-aviso {{ mensagem.tags }}" role="status">{{ mensagem }}</p>
+    {% endfor %}
+    {% block falae %}{% endblock %}
+  </div>
+  {% block extra_js %}{% endblock %}
+{% endblock %}
