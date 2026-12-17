@@ -320,7 +320,7 @@ def test_voz_no_grupo_nao_vira_contribuicao_nem_altera_o_vinculo(fila, api):
     )
     vinculo.refresh_from_db()
     assert not vinculo.bloqueado and not fila
-    assert interagir(fila, 3, "/ajuda").resposta.resultado == EventoTelegram.Resultado.ENVIADO
+    assert interagir(fila, 3, "/ajuda").respostas.get().resultado == EventoTelegram.Resultado.ENVIADO
     api.download_file.assert_not_called()
     api.send_message.assert_called_once()
 
@@ -432,14 +432,14 @@ def test_historico_e_aviso_desde_o_primeiro_contato_sem_convite(fila, api):
     assert entrada.dados["message"]["text"] == "/start"
     assert entrada.dados["message"]["from"]["username"] == "teste"
     assert entrada.enviado_em and entrada.recebido_em and entrada.resultado == EventoTelegram.Resultado.PROCESSADO
-    assert entrada.resposta.dados["texto"] == envio.args[1]
-    assert "oculto" not in str(entrada.resposta.dados)
-    assert entrada.resposta.dados["resposta"]["message_id"] == 90
-    assert entrada.resposta.enviado_em == ConversaTelegram.objects.get().aviso_em
-    assert entrada.resposta.resultado == EventoTelegram.Resultado.ENVIADO
+    assert entrada.respostas.get().dados["texto"] == envio.args[1]
+    assert "oculto" not in str(entrada.respostas.get().dados)
+    assert entrada.respostas.get().dados["resposta"]["message_id"] == 90
+    assert entrada.respostas.get().enviado_em == ConversaTelegram.objects.get().aviso_em
+    assert entrada.respostas.get().resultado == EventoTelegram.Resultado.ENVIADO
     seguinte = interagir(fila, 2, "Ainda não tenho conta")
     assert seguinte.dados["message"]["text"] == "Ainda não tenho conta"
-    assert "privacidade" not in seguinte.resposta.dados["texto"]
+    assert "privacidade" not in seguinte.respostas.get().dados["texto"]
     assert not Aceite.objects.exists() and not VinculoTelegram.objects.exists()
 
 
@@ -449,7 +449,7 @@ def test_voz_de_desconhecido_nao_e_contribuicao(fila, api, monkeypatch):
     entrada = interagir(fila, 1, None, voice={"file_id": "arquivo", "duration": 45})
     assert entrada.dados["message"]["voice"] == {"duration": 45}
     assert not entrada.id_arquivo_cifrado and not Audio.objects.exists()
-    assert entrada.resposta.tipo == EventoTelegram.Tipo.ORIENTACAO
+    assert entrada.respostas.get().tipo == EventoTelegram.Tipo.ORIENTACAO
     receber.assert_not_called()
     api.download_file.assert_not_called()
 
@@ -514,8 +514,8 @@ def test_arquivo_transitorio_e_429_sem_reimportar(fila, api, monkeypatch):
     executar(fila)
     entrada = EventoTelegram.objects.get(id_atualizacao_telegram=1)
     assert not entrada.id_arquivo_cifrado and receber.call_args.args[-1] == "recuperavel"
-    assert entrada.resposta.proxima_tentativa_em > timezone.now() + timedelta(seconds=55)
-    EventoTelegram.objects.filter(pk=entrada.resposta.pk).update(
+    assert entrada.respostas.get().proxima_tentativa_em > timezone.now() + timedelta(seconds=55)
+    EventoTelegram.objects.filter(pk=entrada.respostas.get().pk).update(
         proxima_tentativa_em=timezone.now() - timedelta(minutes=3)
     )
     robo.recuperar()
@@ -592,7 +592,7 @@ def test_start_com_token_retoma_e_permite_confirmar_apos_bloqueio(client, api, f
     executar(fila)
     conversa = ConversaTelegram.objects.get()
     assert not conversa.bloqueado and conversa.estado_update_id == 3
-    assert entrada.resposta.tipo == EventoTelegram.Tipo.CODIGO
+    assert entrada.respostas.get().tipo == EventoTelegram.Tipo.CODIGO
     assert not VinculoTelegram.objects.exists()
     assert confirmar(client, codigo(api)).status_code == 302
     assert VinculoTelegram.objects.get().participante == pessoa
@@ -616,7 +616,7 @@ def test_start_com_token_atrasado_preserva_link(client, api, fila, fila_invertid
     entrada = EventoTelegram.objects.get(id_atualizacao_telegram=numero)
     assert entrada.resultado == EventoTelegram.Resultado.SUPRIMIDO and not entrada.solicitacao_vinculo_id
     api.send_message.assert_not_called()
-    assert interagir(fila, 4, comando, date=data).resposta.tipo == EventoTelegram.Tipo.CODIGO
+    assert interagir(fila, 4, comando, date=data).respostas.get().tipo == EventoTelegram.Tipo.CODIGO
 
 
 @pytest.mark.parametrize("com_token", [True, False])
@@ -648,7 +648,7 @@ def test_start_com_token_anterior_ao_403_na_fila_nao_consume_link(client, api, f
     assert ConversaTelegram.objects.get().bloqueado
     assert not SolicitacaoVinculo.objects.get().usada_em
     api.send_message.side_effect = None
-    assert interagir(fila, 3, comando).resposta.tipo == EventoTelegram.Tipo.CODIGO
+    assert interagir(fila, 3, comando).respostas.get().tipo == EventoTelegram.Tipo.CODIGO
 
 
 def test_start_com_token_preserva_primeira_conta_com_fila_invertida(client, api, fila):
@@ -670,7 +670,7 @@ def test_start_com_token_nao_substitui_vinculo_nem_reativa_lembrete(client, api,
     assert entregar(bloqueio(1, data)) == 200
     executar(fila)
     entrada = interagir(fila, 2, comando, date=data)
-    assert entrada.resposta.tipo == EventoTelegram.Tipo.INSTRUCOES
+    assert entrada.respostas.get().tipo == EventoTelegram.Tipo.INSTRUCOES
     atual = VinculoTelegram.objects.get()
     assert atual.participante_id == vinculo.participante_id and not atual.bloqueado
     assert not SolicitacaoVinculo.objects.get().usada_em
@@ -745,7 +745,7 @@ def test_resposta_api_sem_reenvio(erro, resultado, fila, monkeypatch):
     requisicao = Mock(return_value=resposta)
     monkeypatch.setattr("requests.Session.request", requisicao)
     entrada = interagir(fila, 1, "/ajuda")
-    assert entrada.resposta.resultado == resultado
+    assert entrada.respostas.get().resultado == resultado
     assert entregar(mensagem(1, "/ajuda")) == 200
     executar(fila)
     assert requisicao.call_count == 1
@@ -818,7 +818,7 @@ def test_citacao_da_api_sem_conteudo_anterior_e_sem_midia(fila, api):
     citada = {"date": 1, "message_id": 12, "text": "antes do aceite", "voice": {"file_id": "id-recuperavel"}}
     api.send_message.return_value = {"message_id": 13, "reply_to_message": citada}
     entrada = interagir(fila, 1, "mensagem posterior", reply_to_message=citada)
-    for dados in (entrada.dados, entrada.resposta.dados):
+    for dados in (entrada.dados, entrada.respostas.get().dados):
         assert "antes do aceite" not in str(dados)
         assert "id-recuperavel" not in str(dados)
     assert entrada.id_mensagem_respondida == 12
@@ -836,17 +836,17 @@ def test_botao_antigo_ou_invalido_fica_no_historico_sem_alterar_participacao(aca
     assert not Aceite.objects.exists() and not VinculoTelegram.objects.exists()
     api.answer_callback_query.assert_not_called()
     entrada = interagir(fila, 3, "/ajuda")
-    assert entrada.tipo == entrada.resposta.tipo == EventoTelegram.Tipo.AJUDA
+    assert entrada.tipo == entrada.respostas.get().tipo == EventoTelegram.Tipo.AJUDA
     assert entrada.dados["message"]["text"] == "/ajuda"
     assert not api.send_message.call_args.kwargs["reply_markup"]
-    assert "/ajuda -" in entrada.resposta.dados["texto"]
-    assert entrada.resposta.dados["texto"] == api.send_message.call_args.args[1]
+    assert "/ajuda -" in entrada.respostas.get().dados["texto"]
+    assert entrada.respostas.get().dados["texto"] == api.send_message.call_args.args[1]
 
 
 def test_comando_antigo_nao_e_alternativa(fila, api):
     entrada = interagir(fila, 1, "/ajudar")
-    assert entrada.tipo == EventoTelegram.Tipo.TEXTO and entrada.resposta.tipo == EventoTelegram.Tipo.ORIENTACAO
-    assert "/ajudar" not in entrada.resposta.dados["texto"]
+    assert entrada.tipo == EventoTelegram.Tipo.TEXTO and entrada.respostas.get().tipo == EventoTelegram.Tipo.ORIENTACAO
+    assert "/ajudar" not in entrada.respostas.get().dados["texto"]
     assert interagir(fila, 2, "/ajuda@falae_bot").tipo == EventoTelegram.Tipo.AJUDA
 
 
@@ -904,12 +904,12 @@ def test_cota_geral_esgotada_nao_silencia_recusas_de_voz(fila, api, monkeypatch)
     interagir(fila, 1, "/desconhecido")
     interagir(fila, 2, None, animation={}, document={})
     interagir(fila, 3, None, photo=[{}])
-    assert interagir(fila, 4, None, sticker={}).resposta.resultado == EventoTelegram.Resultado.SUPRIMIDO
+    assert interagir(fila, 4, None, sticker={}).respostas.get().resultado == EventoTelegram.Resultado.SUPRIMIDO
     curta = interagir(fila, 5, None, voice={"file_id": "arquivo"})
     encaminhada = interagir(fila, 6, None, voice={"file_id": "voz"}, forward_origin={"type": "user"})
-    assert curta.resposta.resultado == encaminhada.resposta.resultado == EventoTelegram.Resultado.ENVIADO
-    assert "curta demais" in curta.resposta.dados["texto"]
-    assert "encaminhad" in encaminhada.resposta.dados["texto"]
+    assert curta.respostas.get().resultado == encaminhada.respostas.get().resultado == EventoTelegram.Resultado.ENVIADO
+    assert "curta demais" in curta.respostas.get().dados["texto"]
+    assert "encaminhad" in encaminhada.respostas.get().dados["texto"]
     assert api.send_message.call_count == 5
 
 
@@ -928,8 +928,8 @@ def test_dez_avisos_de_voz_nao_limitam_textos_comandos_nem_confirmacoes(fila, ap
     suprimida = EventoTelegram.objects.get(resultado=EventoTelegram.Resultado.SUPRIMIDO)
     assert "dez" in suprimida.motivo and suprimida.tentativas == 0
     for numero in range(12, 15):
-        assert interagir(fila, numero).resposta.resultado == EventoTelegram.Resultado.ENVIADO
-    assert interagir(fila, 15).resposta.resultado == EventoTelegram.Resultado.SUPRIMIDO
+        assert interagir(fila, numero).respostas.get().resultado == EventoTelegram.Resultado.ENVIADO
+    assert interagir(fila, 15).respostas.get().resultado == EventoTelegram.Resultado.SUPRIMIDO
     interagir(fila, 16, "/ajuda")
     interagir(fila, 17, None, voice={"file_id": "arquivo"})
     assert receber.call_count == 10
@@ -943,11 +943,13 @@ def test_janela_de_voz_libera_uma_vaga_sem_reenviar_nem_contar_reentrega(fila, a
     for numero in range(1, 12):
         interagir(fila, numero, None, **encaminhada)
     assert api.send_message.call_count == 10
-    EventoTelegram.objects.filter(pk=primeira.resposta.pk).update(alterado_em=timezone.now() - timedelta(hours=1))
-    assert interagir(fila, 12, None, **encaminhada).resposta.resultado == EventoTelegram.Resultado.ENVIADO
-    assert interagir(fila, 13, None, **encaminhada).resposta.resultado == EventoTelegram.Resultado.SUPRIMIDO
+    EventoTelegram.objects.filter(pk=primeira.respostas.get().pk).update(
+        alterado_em=timezone.now() - timedelta(hours=1)
+    )
+    assert interagir(fila, 12, None, **encaminhada).respostas.get().resultado == EventoTelegram.Resultado.ENVIADO
+    assert interagir(fila, 13, None, **encaminhada).respostas.get().resultado == EventoTelegram.Resultado.SUPRIMIDO
     assert (
-        interagir(fila, 14, None, usuario=USUARIO + 1, **encaminhada).resposta.resultado
+        interagir(fila, 14, None, usuario=USUARIO + 1, **encaminhada).respostas.get().resultado
         == EventoTelegram.Resultado.ENVIADO
     )
     assert api.send_message.call_count == 12
@@ -958,11 +960,11 @@ def test_codigo_nao_reenviado_apos_expiracao(client, fila, api):
     entrada = interagir(fila, 1, gerar(client, participante_ativo()))
     passado = timezone.now() - timedelta(minutes=4)
     SolicitacaoVinculo.objects.update(expira_em=passado)
-    EventoTelegram.objects.filter(pk=entrada.resposta.pk).update(proxima_tentativa_em=passado)
+    EventoTelegram.objects.filter(pk=entrada.respostas.get().pk).update(proxima_tentativa_em=passado)
     robo.recuperar()
     executar(fila)
     assert api.send_message.call_count == 1
-    assert not EventoTelegram.objects.get(pk=entrada.resposta.pk).conteudo_temporario_cifrado
+    assert not EventoTelegram.objects.get(pk=entrada.respostas.get().pk).conteudo_temporario_cifrado
     assert not SolicitacaoVinculo.objects.get().hmac_codigo
 
 
@@ -973,7 +975,7 @@ def test_lote_fila_cheia_e_tentativas_esgotadas(monkeypatch, fila, api):
     monkeypatch.setattr("falae.robo.tarefa.report_error", relatar)
     api.send_message.side_effect = TelegramTransientError("sendMessage")
     entrada = interagir(fila, 1, "/ajuda")
-    saida = entrada.resposta
+    saida = entrada.respostas.get()
     assert saida.proxima_tentativa_em >= saida.alterado_em + timedelta(seconds=30)
     assert not robo.recuperar()
     EventoTelegram.objects.filter(pk=saida.pk).update(
@@ -1076,10 +1078,10 @@ def test_erro_de_integracao_sem_repetir_para_sempre(fila, api, monkeypatch):
     vincular()
     monkeypatch.setattr("falae.audio.recepcao.receber", Mock(side_effect=RuntimeError("não compartilhar")))
     entrada = interagir(fila, 1, None, voice={"file_id": "descartavel"})
-    assert entrada.resultado == EventoTelegram.Resultado.FALHA and "não compartilhar" not in str(vars(entrada))
-    assert not entrada.id_arquivo_cifrado and entrada.resposta.tipo == EventoTelegram.Tipo.FALHA_AUDIO
+    assert entrada.resultado == EventoTelegram.Resultado.RECUPERAVEL and "não compartilhar" not in str(vars(entrada))
+    assert entrada.id_arquivo_cifrado and entrada.respostas.get().tipo == EventoTelegram.Tipo.FALHA_AUDIO
     api.send_message.assert_called_once()
-    assert "mais tarde" in api.send_message.call_args.args[1] and "não compartilhar" not in str(
+    assert "reenviar" in api.send_message.call_args.args[1] and "não compartilhar" not in str(
         api.send_message.call_args
     )
 
@@ -1092,7 +1094,7 @@ def test_midia_invalida_pede_nova_gravacao_sem_alerta(fila, api, monkeypatch):
     entrada = interagir(fila, 1, None, voice={"file_id": "descartavel"}, date=int(timezone.now().timestamp()) + 1)
     assert (
         entrada.resultado == EventoTelegram.Resultado.PROCESSADO
-        and entrada.resposta.tipo == EventoTelegram.Tipo.ORIENTACAO
+        and entrada.respostas.get().tipo == EventoTelegram.Tipo.ORIENTACAO
     )
     api.send_message.assert_called_once()
     assert "Não conseguimos ler seu áudio. Pode gravar e enviar novamente?" in api.send_message.call_args.args[1]
@@ -1133,17 +1135,17 @@ def test_protege_codigo_no_primeiro_contato(client, api, fila):
     api.send_message.side_effect = eco
     entrada = interagir(fila, 1, comando)
     senha = codigo(api)
-    assert entrada.dados and entrada.resposta.dados
+    assert entrada.dados and entrada.respostas.get().dados
     for segredo in (comando.split()[1], senha):
-        assert segredo not in str(entrada.dados) and segredo not in str(entrada.resposta.dados)
-    assert not entrada.resposta.conteudo_temporario_cifrado
+        assert segredo not in str(entrada.dados) and segredo not in str(entrada.respostas.get().dados)
+    assert not entrada.respostas.get().conteudo_temporario_cifrado
 
 
 def test_expira_transitorio_sem_repetir_codigo_com_espera_maior_que_link(fila, client, api):
     api.send_message.side_effect = TelegramRateLimited("sendMessage", 3600)
     entrada = interagir(fila, 1, gerar(client, participante_ativo()))
-    assert not entrada.resposta.conteudo_temporario_cifrado
-    assert entrada.resposta.resultado == EventoTelegram.Resultado.SUPRIMIDO
+    assert not entrada.respostas.get().conteudo_temporario_cifrado
+    assert entrada.respostas.get().resultado == EventoTelegram.Resultado.SUPRIMIDO
 
 
 def test_rejeita_voz_inconsistente_com_outra_midia(fila):
@@ -1158,13 +1160,13 @@ def test_guarda_perfil_em_resposta_a_comando_adiado_sem_vinculo(fila, api):
     executar(fila)
     entrada = EventoTelegram.objects.get(id_atualizacao_telegram=1)
     assert entrada.dados["message"]["from"]["first_name"] == "Maria"
-    assert entrada.resposta.dados["resposta"]["chat"]["first_name"] == "Maria"
+    assert entrada.respostas.get().dados["resposta"]["chat"]["first_name"] == "Maria"
 
 
 def test_retomada_de_envio_interrompido_sem_reenvio(fila, api, monkeypatch):
     relatar = Mock()
     monkeypatch.setattr("falae.robo.tarefa.report_error", relatar)
-    saida = interagir(fila, 1, "/start").resposta
+    saida = interagir(fila, 1, "/start").respostas.get()
     EventoTelegram.objects.filter(pk=saida.pk).update(
         resultado=EventoTelegram.Resultado.ENVIANDO, alterado_em=timezone.now() - timedelta(minutes=13), enviado_em=None
     )
@@ -1188,7 +1190,7 @@ def test_confirmacao_atomica_da_gravacao(fila, api, monkeypatch):
     monkeypatch.setattr("falae.audio.recepcao.receber", receber)
     entrada = interagir(fila, 1, None, voice={"file_id": "arquivo"})
     assert entrada.resultado == EventoTelegram.Resultado.PROCESSADO and not entrada.id_arquivo_cifrado
-    assert entrada.resposta.tipo == EventoTelegram.Tipo.CONFIRMACAO and api.send_message.call_count == 1
+    assert entrada.respostas.get().tipo == EventoTelegram.Tipo.CONFIRMACAO and api.send_message.call_count == 1
     assert "Gravação guardada." in str(api.send_message.call_args)
 
 
@@ -1239,7 +1241,7 @@ def test_indisponibilidade_da_api_nao_e_recusa_da_voz(fila, api, monkeypatch):
     executar(fila)
     entrada.refresh_from_db()
     assert not entrada.id_arquivo_cifrado and api.send_message.call_count == 1
-    assert entrada.resposta.resultado == EventoTelegram.Resultado.ENVIADO
+    assert entrada.respostas.get().resultado == EventoTelegram.Resultado.ENVIADO
 
 
 def test_pedido_nao_consume_link_de_participante_revogado(fila, api, client):
@@ -1314,10 +1316,11 @@ def test_erro_interno_da_analise_nao_vira_texto_de_recusa(fila, api, monkeypatch
     monkeypatch.setattr("falae.audio.recepcao.analisar", Mock(side_effect=ValueError("caminho privado")))
     entrada = interagir(fila, 1, None, voice={"file_id": "descartavel"}, date=int(timezone.now().timestamp()) + 1)
     assert (
-        entrada.resultado == EventoTelegram.Resultado.FALHA and entrada.resposta.tipo == EventoTelegram.Tipo.FALHA_AUDIO
+        entrada.resultado == EventoTelegram.Resultado.RECUPERAVEL
+        and entrada.respostas.get().tipo == EventoTelegram.Tipo.FALHA_AUDIO
     )
     relatar.assert_called_once()
-    assert "mais tarde" in api.send_message.call_args.args[1]
+    assert "reenviar" in api.send_message.call_args.args[1]
     assert "caminho privado" not in str(api.send_message.call_args) + str(relatar.call_args)
 
 
@@ -1339,14 +1342,15 @@ def test_falha_de_privacidade_apos_reserva_nao_confirma_nem_duplica_o_audio(fila
         executar(fila)
     entrada = EventoTelegram.objects.get(id_atualizacao_telegram=1)
     assert (
-        entrada.resultado == EventoTelegram.Resultado.FALHA and entrada.resposta.tipo == EventoTelegram.Tipo.FALHA_AUDIO
+        entrada.resultado == EventoTelegram.Resultado.RECUPERAVEL
+        and entrada.respostas.get().tipo == EventoTelegram.Tipo.FALHA_AUDIO
     )
     assert Audio.objects.get().estado == Audio.Estado.RESERVADO
     assert not Audio.objects.disponiveis().exists()
     armazenar.assert_called_once()
     relatar.assert_called_once()
     api.send_message.assert_called_once()
-    assert "mais tarde" in api.send_message.call_args.args[1]
+    assert "reenviar" in api.send_message.call_args.args[1]
     assert "política privada" not in str(api.send_message.call_args) + str(relatar.call_args)
 
 
@@ -1377,7 +1381,7 @@ def test_voz_repete_na_falae_e_entrega_uma_vez_na_telegram(redis_isolado, api, m
     consumir(voz)
     assert receber.call_count == 2 and api.send_message.call_count == 1
     consumir(telegram)
-    assert api.send_message.call_count == 2 and evento.resposta.resultado == EventoTelegram.Resultado.ENVIADO
+    assert api.send_message.call_count == 2 and evento.respostas.get().resultado == EventoTelegram.Resultado.ENVIADO
     assert not django_rq.get_queue("default").count
 
 
@@ -1387,7 +1391,7 @@ def test_recusa_definitiva_alerta_uma_vez(fila, api, monkeypatch):
     relatar = Mock()
     monkeypatch.setattr("falae.robo.tarefa.report_error", relatar)
     api.send_message.side_effect = TelegramAPIError("sendMessage", 400)
-    saida = interagir(fila, 1, "/ajuda").resposta
+    saida = interagir(fila, 1, "/ajuda").respostas.get()
     assert saida.resultado == EventoTelegram.Resultado.FALHA and not robo.recuperar()
     relatar.assert_called_once()
     assert relatar.call_args.args[1]["evento"] == saida.pk
@@ -1404,7 +1408,7 @@ def test_confirmacao_recuperada_sem_reprocessar_voz(fila, api, monkeypatch):
     entrada = EventoTelegram.objects.get(id_atualizacao_telegram=1)
     assert (
         entrada.resultado == EventoTelegram.Resultado.PROCESSADO
-        and entrada.resposta.resultado == EventoTelegram.Resultado.PENDENTE
+        and entrada.respostas.get().resultado == EventoTelegram.Resultado.PENDENTE
     )
     robo.fila().count = 0
     EventoTelegram.objects.filter(evento_origem=entrada).update(recebido_em=timezone.now() - timedelta(minutes=2))

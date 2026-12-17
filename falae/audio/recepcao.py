@@ -35,7 +35,7 @@ class Recusa(ValueError):
     """Orientação que o robô pode apresentar à pessoa que enviou o áudio."""
 
 
-def _verificar(evento, vinculo, participante, piloto):
+def verificar_participacao(evento, vinculo, participante, piloto):
     instante = evento.enviado_em.replace(microsecond=0)
     if piloto.pausado or (piloto.aberto_desde and piloto.aberto_desde > instante):
         raise Recusa(
@@ -88,7 +88,7 @@ def _tipo(caminho: Path) -> str:
 @transaction.atomic
 def _reservar(evento, vinculo, dados):
     participante = Participante.objects.select_for_update().get(pk=vinculo.participante_id)
-    perfil = _verificar(evento, vinculo, participante, Piloto.atual())
+    perfil = verificar_participacao(evento, vinculo, participante, Piloto.atual())
     anterior = Audio.objects.filter(evento=evento).first()
     if anterior:
         if anterior.estado != Audio.Estado.RESERVADO:
@@ -120,7 +120,7 @@ def _publicar(evento, vinculo, gravacao):
 
     piloto = Piloto.objects.select_for_update().get(pk=Piloto.atual().pk)
     participante = Participante.objects.select_for_update().get(pk=vinculo.participante_id)
-    _verificar(evento, vinculo, participante, piloto)
+    verificar_participacao(evento, vinculo, participante, piloto)
     total = participante.audios.disponiveis().aggregate(ms=Sum("duracao_ms", default=0))["ms"] + gravacao.duracao_ms
     texto = (
         f"Gravação recebida: {duracao(gravacao.duracao_ms)}. "
@@ -153,7 +153,7 @@ def _transferir(evento, vinculo, arquivo_id):
         if gravacao.estado == Audio.Estado.DISPONIVEL:
             return gravacao.mensagem_confirmacao
     try:
-        _verificar(evento, vinculo, participante, Piloto.atual())
+        verificar_participacao(evento, vinculo, participante, Piloto.atual())
         with TemporaryDirectory() as pasta:
             caminho = Path(pasta) / "voz"
             try:

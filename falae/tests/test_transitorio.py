@@ -99,7 +99,10 @@ def test_nao_responde_botao_vencido_mas_processa_escolha(conversa, django_captur
     robo.bot().answer_callback_query.assert_not_called()
     evento.refresh_from_db()
     assert evento.resultado == Resultado.PROCESSADO and not evento.conteudo_temporario_cifrado
-    assert evento.resposta.resultado == Resultado.SUPRIMIDO and not evento.resposta.conteudo_temporario_cifrado
+    assert (
+        evento.respostas.get().resultado == Resultado.SUPRIMIDO
+        and not evento.respostas.get().conteudo_temporario_cifrado
+    )
 
 
 @pytest.mark.parametrize("estado", [Resultado.PENDENTE, Resultado.FILA, Resultado.REPETIR])

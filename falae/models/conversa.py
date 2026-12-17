@@ -186,6 +186,7 @@ class Resultado(models.IntegerChoices):
     FALHA = 11, "Falha definitiva"
     REPETIR = 12, "Falha temporária"
     PREVIA = 13, "Prévia de homologação"
+    RECUPERAVEL = 14, "Aguardando reprocessamento manual"
 
 
 class Direcao(models.IntegerChoices):
@@ -274,11 +275,11 @@ class EventoTelegram(models.Model):
         null=True,
         help_text="Quando a fila poderá retomar o processamento ou o envio após uma falha temporária.",
     )
-    evento_origem = models.OneToOneField(
+    evento_origem = models.ForeignKey(
         "self",
         verbose_name="Evento de origem",
         null=True,
-        related_name="resposta",
+        related_name="respostas",
         on_delete=models.CASCADE,
         help_text="Entrada que motivou esta resposta do robô, quando houver.",
     )

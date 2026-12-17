@@ -105,7 +105,7 @@ def _interromper(usuario, pessoa, vinculo, conversa, tarefas):
         if vinculo:
             lembrete.pausar(vinculo)
         excluir_tudo(pessoa)
-    tarefas.filter(resultado__in=[Resultado.PENDENTE, Resultado.FILA, Resultado.REPETIR]).update(
+    tarefas.filter(resultado__in=[Resultado.PENDENTE, Resultado.FILA, Resultado.REPETIR, Resultado.RECUPERAVEL]).update(
         resultado=Resultado.SUPRIMIDO, proxima_tentativa_em=None, id_arquivo_cifrado="", conteudo_temporario_cifrado=""
     )
     if not conversa:
@@ -175,6 +175,7 @@ def expurgar(tipo: str, identificador: int, *, confirmar: bool) -> Resumo:
                     Resultado.PENDENTE,
                     Resultado.FILA,
                     Resultado.REPETIR,
+                    Resultado.RECUPERAVEL,
                     Resultado.PROCESSANDO,
                     Resultado.ENVIANDO,
                 ]

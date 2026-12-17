@@ -44,7 +44,7 @@ objetos ainda pendentes de exclusão.
 ## Recuperação
 
 Uma transferência interrompida deixa uma reserva com chave aleatória. A repetição usa a mesma chave e exige o
-mesmo SHA-256. Depois de 30 minutos sem retomada, o despacho periódico inclui a reserva para remoção. O
+mesmo SHA-256. Após 30 minutos, o despacho periódico inclui a reserva para remoção somente se não houver mais uma referência válida para retomada automática ou manual. O
 _worker_ verifica o estado novamente e não remove o objeto enquanto houver transferência em curso. Na exclusão
 de uma gravação, primeiro se revoga o acesso no banco. Só depois o RQ remove o objeto e suas versões. Se a
 fila cair, a próxima execução do despacho reenfileira as pendências. Cada ciclo envia até 50 tarefas,
@@ -77,6 +77,39 @@ if pendente.update(tentativas_exclusao=0, proxima_tentativa_exclusao_em=timezone
     recuperar()
 PY
 ```
+
+## Reprocessamento manual
+
+No Admin, filtre o histórico de conversas por "Aguardando reprocessamento manual". O campo `evento` do alerta é o ID interno da mensagem de entrada, não o ID do áudio nem o da mensagem no Telegram. Para falhas do MinIO, verifique [a operação e o código S3](armazenamento.md#falhas-do-serviço-s3). Corrija a causa antes de reenfileirar.
+
+Erros transitórios continuam com até oito tentativas automáticas por execução. Um erro interno não transitório, uma execução interrompida no limite de tentativas ou o esgotamento das tentativas com referência disponível exigem intervenção da equipe. Não há nova tentativa automática só porque um processo reiniciou. A referência fica cifrada até sete dias depois do recebimento original. O comando não renova esse prazo, não lê o JSONL de homologação e não recupera referências descartadas por versões anteriores.
+
+No servidor Dokku, simule a operação sem enviar mensagens nem alterar a fila:
+
+```bash
+set -euo pipefail
+export APP_NAME=brasil-io-prd
+echo "-----> Conferindo quais mensagens de voz podem ser recuperadas"
+dokku run "$APP_NAME" python manage.py reprocessar_audios_falae --dry-run
+# Confira os IDs e a causa das falhas antes de executar a recuperação.
+```
+
+Para retomar apenas a mensagem indicada no alerta:
+
+```bash
+set -euo pipefail
+: "${APP_NAME:?Defina a aplicação do Dokku}"
+read -r -p 'ID interno do evento de entrada: ' EVENTO
+echo "-----> Reenfileirando a gravação na fila falae"
+dokku run "$APP_NAME" python manage.py reprocessar_audios_falae --evento "$EVENTO"
+# Acompanhe a confirmação no histórico do Telegram e a gravação no Admin.
+```
+
+Sem `--evento`, a execução seleciona até 50 entradas elegíveis. O comando verifica a capacidade da fila, o robô, o prazo de espera do Telegram, o vínculo, o convite, o aceite, o perfil e a situação da gravação. Uma entrada em uso por outro processo pode ficar para a próxima execução. O número enfileirado não é uma contagem de áudios recuperados. Se o Redis falhar depois da reserva no banco, o despacho pode retomar a entrada pendente. Confira o histórico e simule novamente em vez de alterar os registros diretamente.
+
+O processamento usa o mesmo evento, a chave do objeto já reservado e o horário de envio original. Um arquivo diferente do original é recusado. Um novo erro não gera avisos repetidos para a mesma gravação. Se a recuperação funcionar, o histórico preserva o aviso anterior e a confirmação. A retomada não se aplica a áudios recusados, removidos, a referências expiradas ou ilegíveis nem a uma recusa definitiva de download pela API do Telegram. A exclusão integral cancela as retomadas do titular.
+
+A migração `0007_reprocessar_audios` não recria referências perdidas. Aguarde a atualização dos processos Web e RQ antes de executar o comando. Não reverta o esquema para `0006` se houver mensagens com o novo estado ou entradas com mais de uma resposta: a versão anterior não admite esses dados. Preserve o histórico e prepare uma migração de compatibilidade caso seja necessário voltar.
 
 ## Restauração de cópia de segurança
 

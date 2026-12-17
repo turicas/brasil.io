@@ -20,7 +20,13 @@ ABANDONO = timedelta(minutes=30)
 def _pendentes(agora):
     resultado = EventoTelegram.Resultado
     retomavel = Q(
-        evento__resultado__in=(resultado.PENDENTE, resultado.FILA, resultado.PROCESSANDO, resultado.REPETIR)
+        evento__resultado__in=(
+            resultado.PENDENTE,
+            resultado.FILA,
+            resultado.PROCESSANDO,
+            resultado.REPETIR,
+            resultado.RECUPERAVEL,
+        )
     ) & ~Q(evento__id_arquivo_cifrado="")
     return Audio.objects.filter(
         (Q(estado=Audio.Estado.RESERVADO, reservado_em__lt=agora - ABANDONO) & ~retomavel)
@@ -86,6 +92,10 @@ def solicitar(participante: Participante, pk: int | None = None, *, reservas: bo
     gravacoes = Audio.objects.filter(participante=participante, estado__in=estados)
     if pk is not None:
         gravacoes = gravacoes.filter(pk=pk)
+    if reservas:
+        EventoTelegram.objects.filter(
+            pk__in=gravacoes.values("evento_id"), resultado=EventoTelegram.Resultado.RECUPERAVEL
+        ).update(resultado=EventoTelegram.Resultado.SUPRIMIDO, id_arquivo_cifrado="", proxima_tentativa_em=None)
     quantidade = _marcar(gravacoes)
     if quantidade:
         transaction.on_commit(lambda: _agendar_exclusoes(participante.pk))

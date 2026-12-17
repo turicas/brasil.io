@@ -203,7 +203,7 @@ def test_exclui_primeira_conversa_sem_conta_inclusive_edicao_e_resposta(settings
     assert entregar(edicao) == 200
     processar_fila(tarefas)
     entrada = EventoTelegram.objects.get(id_atualizacao_telegram=1)
-    assert entrada.dados["message"]["text"] == "Primeira mensagem" and entrada.resposta.dados["texto"]
+    assert entrada.dados["message"]["text"] == "Primeira mensagem" and entrada.respostas.get().dados["texto"]
     assert EventoTelegram.objects.get(edicao=True).dados["edited_message"]["text"] == "Edição"
     alheio = evento(987, dados={"texto": "preservar"})
     executar("telegram", 123, True)

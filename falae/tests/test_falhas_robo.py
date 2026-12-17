@@ -106,14 +106,14 @@ def test_ajuda_sem_boas_vindas(entrada, api):
 
 
 @pytest.mark.parametrize("erro", [TypeError, RuntimeError, KeyError, ValueError])
-def test_primeira_falha_inesperada_encerra_sem_conteudo(entrada, api, alerta, erro):
+def test_primeira_falha_inesperada_preserva_referencia_sem_expor_conteudo(entrada, api, alerta, erro):
     EventoTelegram.objects.update(tentativas=0)
     recepcao.receber.side_effect = erro("segredo")
     tarefa.processar(entrada.pk)
     tarefa.processar(entrada.pk)
     entrada.refresh_from_db()
-    assert entrada.resultado == Resultado.FALHA and entrada.tentativas == 1
-    assert not entrada.id_arquivo_cifrado and not entrada.proxima_tentativa_em
+    assert entrada.resultado == Resultado.RECUPERAVEL and entrada.tentativas == 1
+    assert entrada.id_arquivo_cifrado and not entrada.proxima_tentativa_em
     assert entrada.motivo == erro.__name__
     alerta.assert_called_once_with(
         "Falaê: verificar tarefa do Telegram",
@@ -125,28 +125,29 @@ def test_primeira_falha_inesperada_encerra_sem_conteudo(entrada, api, alerta, er
         "error",
     )
     api.assert_called_once()
-    assert "mais tarde" in api.call_args.args[1] and "segredo" not in str(api.call_args)
+    assert "reenviar" in api.call_args.args[1] and "segredo" not in str(api.call_args)
     assert (
-        entrada.resposta.tipo == EventoTelegram.Tipo.FALHA_AUDIO and entrada.resposta.motivo != "Tentativas esgotadas"
+        entrada.respostas.get().tipo == EventoTelegram.Tipo.FALHA_AUDIO
+        and entrada.respostas.get().motivo != "Tentativas esgotadas"
     )
 
 
 @pytest.mark.parametrize("erro", [ErroPrivacidade("privado"), CalledProcessError(1, "ffmpeg", stderr="privado")])
-def test_falha_definitiva_orienta_uma_vez_sem_pedir_outra_gravacao(entrada, api, alerta, erro):
+def test_falha_recuperavel_orienta_uma_vez_sem_pedir_outra_gravacao(entrada, api, alerta, erro):
     EventoTelegram.objects.update(tentativas=0)
     recepcao.receber.side_effect = erro
     tarefa.processar(entrada.pk)
     tarefa.processar(entrada.pk)
     entrada.refresh_from_db()
-    assert entrada.resultado == Resultado.FALHA and entrada.motivo == type(erro).__name__
-    assert not entrada.id_arquivo_cifrado and not entrada.proxima_tentativa_em
+    assert entrada.resultado == Resultado.RECUPERAVEL and entrada.motivo == type(erro).__name__
+    assert entrada.id_arquivo_cifrado and not entrada.proxima_tentativa_em
     alerta.assert_called_once()
     api.assert_called_once()
     assert api.call_args.kwargs["reply_to"] == entrada.id_mensagem_telegram
     texto_aviso = api.call_args.args[1].lower()
-    assert "sistema" in texto_aviso and "equipe" in texto_aviso and "mais tarde" in texto_aviso
+    assert "sistema" in texto_aviso and "equipe" in texto_aviso and "reenviar" in texto_aviso
     assert "grave" not in texto_aviso and "privado" not in str(api.call_args) + str(alerta.call_args)
-    assert entrada.resposta.resultado == Resultado.ENVIADO
+    assert entrada.respostas.get().resultado == Resultado.ENVIADO
 
 
 @pytest.mark.parametrize("preparacao", [True, False])
@@ -159,7 +160,7 @@ def test_falha_na_saida_nao_altera_entrada(entrada, api, alerta, monkeypatch, pr
         api.side_effect = TypeError("segredo")
     tarefa.processar(entrada.pk)
     entrada.refresh_from_db()
-    saida = entrada.resposta
+    saida = entrada.respostas.get()
     tarefa.processar(saida.pk)
     assert entrada.resultado == Resultado.PROCESSADO
     assert saida.resultado == (Resultado.FALHA if preparacao else Resultado.INCERTO)
@@ -195,15 +196,15 @@ def test_aviso_unico_ao_esgotar_sem_recursao(entrada, api, alerta):
     tarefa.processar(entrada.pk)
     tarefa.processar(entrada.pk)
     entrada.refresh_from_db()
-    assert entrada.resultado == Resultado.FALHA and not entrada.id_arquivo_cifrado
+    assert entrada.resultado == Resultado.RECUPERAVEL and entrada.id_arquivo_cifrado
     alerta.assert_called_once()
     assert alerta.call_args.args[1]["operacao"] == "entrada"
     api.assert_called_once()
     assert api.call_args.kwargs["reply_to"] == entrada.id_mensagem_telegram
-    assert "mais tarde" in api.call_args.args[1].lower() and "privado" not in str(api.call_args)
-    assert entrada.resposta.resultado == Resultado.REPETIR
+    assert "reenviar" in api.call_args.args[1].lower() and "privado" not in str(api.call_args)
+    assert entrada.respostas.get().resultado == Resultado.REPETIR
     EventoTelegram.objects.filter(evento_origem=entrada).update(resultado=Resultado.FILA, tentativas=tarefa.LIMITE - 1)
-    tarefa.processar(entrada.resposta.pk)
+    tarefa.processar(entrada.respostas.get().pk)
     assert EventoTelegram.objects.get(evento_origem=entrada).resultado == Resultado.FALHA
     assert alerta.call_args.args[1]["operacao"] == "saida"
     assert EventoTelegram.objects.count() == 2 and recepcao.receber.call_count == 1
@@ -291,7 +292,7 @@ def test_falha_apos_confirmacao_preserva_resposta(entrada, api, alerta):
     recepcao.receber.side_effect = confirmar
     tarefa.processar(entrada.pk)
     entrada.refresh_from_db()
-    assert entrada.resultado == Resultado.PROCESSADO and entrada.resposta.tipo == EventoTelegram.Tipo.CONFIRMACAO
+    assert entrada.resultado == Resultado.PROCESSADO and entrada.respostas.get().tipo == EventoTelegram.Tipo.CONFIRMACAO
     assert EventoTelegram.objects.count() == 2
     alerta.assert_called_once()
     assert "privado" not in str(alerta.call_args)
@@ -307,7 +308,7 @@ def test_falha_de_processamento_usa_apenas_a_cota_de_voz(entrada, api, tipo, qua
         evento = EventoTelegram.objects.create(id_usuario_telegram=123, id_conversa_telegram=123, tipo=tipo)
         tarefa.processar(evento.pk)
     tarefa.processar(entrada.pk)
-    assert entrada.resposta.resultado == esperado
+    assert entrada.respostas.get().resultado == esperado
     assert api.call_count == quantidade + (esperado == Resultado.ENVIADO)
 
 

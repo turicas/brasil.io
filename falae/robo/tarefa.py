@@ -9,6 +9,7 @@ from botocore.exceptions import (
     EndpointConnectionError,
     ReadTimeoutError,
 )
+from cryptography.fernet import InvalidToken
 from django.db import OperationalError, transaction
 from django.db.models import Q
 from django.utils import timezone
@@ -19,9 +20,9 @@ from falae import robo
 from falae.audio.armazenamento import ErroPrivacidade, diagnostico_s3
 from falae.fila import LIMITE as MAX_FILA
 from falae.fila import FalhaDeFila, capacidade, saturada
-from falae.models import EventoTelegram, SolicitacaoVinculo
+from falae.models import ConversaTelegram, EventoTelegram, SolicitacaoVinculo
 from falae.models.conversa import Tipo
-from project.contrib.telegram import TelegramRateLimited, TelegramTransientError
+from project.contrib.telegram import TelegramAPIError, TelegramRateLimited, TelegramTransientError
 from project.utils.errors import report_error
 
 Resultado = EventoTelegram.Resultado
@@ -128,7 +129,23 @@ def encerrar_com_falha(
         and evento.id_arquivo_cifrado
         and not evento.edicao
     )
-    finalizar(evento, resultado, motivo)
+    if (
+        voz
+        and resultado == Resultado.FALHA
+        and evento.recebido_em + VALIDADE_VOZ > timezone.now()
+        and not isinstance(erro, InvalidToken)
+        and not (isinstance(erro, TelegramAPIError) and not transitoria(erro))
+    ):
+        # O ID cifrado é necessário para baixar a voz de novo. A espera não renova o prazo original.
+        evento.resultado = Resultado.RECUPERAVEL
+        evento.motivo = motivo[:250]
+        evento.proxima_tentativa_em = (
+            timezone.now() + timedelta(seconds=erro.retry_after) if isinstance(erro, TelegramRateLimited) else None
+        )
+        evento.conteudo_temporario_cifrado = ""
+        evento.save()
+    else:
+        finalizar(evento, resultado, motivo)
     transaction.on_commit(partial(avisar, evento.pk, operacao, tipo_erro(erro) if erro else "", **diagnostico_s3(erro)))
     if voz:
         return avisar_falha_audio(evento)
@@ -182,6 +199,13 @@ def processar_entrada(evento: EventoTelegram) -> EventoTelegram | None:
                     transaction.on_commit(
                         partial(avisar, evento.pk, "responder", tipo_erro(erro), **diagnostico_s3(erro))
                     )
+            elif (
+                atual.tipo == Tipo.VOZ
+                and ConversaTelegram.objects.filter(
+                    id_usuario_telegram=atual.id_usuario_telegram, expurgo_pendente=True
+                ).exists()
+            ):
+                finalizar(atual, Resultado.SUPRIMIDO, "Exclusão integral pendente.")
             elif transitoria(erro):
                 return adiar(atual, erro)
             else:
@@ -272,13 +296,14 @@ def _eventos_para_limpeza(agora):
     saida = _saidas_vencidas(agora)
     botao = _botoes_vencidos(agora)
     voz = Q(direcao=EventoTelegram.Direcao.ENTRADA, recebido_em__lte=agora - VALIDADE_VOZ) & ~Q(id_arquivo_cifrado="")
+    encerrado = ~Q(resultado__in=(*_ATIVOS, Resultado.RECUPERAVEL))
     com_segredo = ~Q(id_arquivo_cifrado="", conteudo_temporario_cifrado="")
     # A sugestão pode continuar pendente depois de descartado o ID do clique.
     sugestao = Q(direcao=EventoTelegram.Direcao.SAIDA, tipo=Tipo.SUGESTAO)
     return (
         EventoTelegram.objects.select_for_update(of=("self",), skip_locked=True)
         .filter(com_segredo | (sugestao & (saida | interrompido)))
-        .filter(saida | botao | voz | interrompido | ~Q(resultado__in=_ATIVOS))
+        .filter(saida | botao | voz | interrompido | encerrado)
         .exclude(Q(resultado__in=_EM_CURSO) & ~abandonado & ~botao)[:LOTE]
     )
 
@@ -293,6 +318,8 @@ def expurgar_transitorios(agora):
         if evento.resultado == Resultado.ENVIANDO and evento.alterado_em <= agora - ABANDONO:
             finalizar(evento, Resultado.INCERTO, "Execução interrompida")
             transaction.on_commit(partial(avisar, evento.pk, "retomada"))
+        elif evento.resultado == Resultado.RECUPERAVEL:
+            finalizar(evento, Resultado.FALHA, "Prazo de reprocessamento encerrado")
         elif evento.resultado not in _ATIVOS:
             evento.conteudo_temporario_cifrado = evento.id_arquivo_cifrado = ""
             evento.proxima_tentativa_em = None

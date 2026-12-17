@@ -140,28 +140,36 @@ def vinculo_voz(entrada: EventoTelegram) -> VinculoTelegram | None:
     return vinculo
 
 
-def cabe_aviso(entrada: EventoTelegram, conversa: ConversaTelegram) -> bool:
+def falha_de_voz_ativa(entrada: EventoTelegram, conversa: ConversaTelegram) -> bool:
     return (
         not conversa.expurgo_pendente
         and not conversa.bloqueado
         and (not conversa.bloqueada_em or entrada.recebido_em > conversa.bloqueada_em)
         and conversa.id_conversa_telegram == entrada.id_conversa_telegram
-        and entrada.resultado == Resultado.FALHA
+        and entrada.resultado in (Resultado.FALHA, Resultado.RECUPERAVEL)
         and not Audio.objects.filter(evento=entrada).exclude(estado=Audio.Estado.RESERVADO).exists()
-        and vinculo_voz(entrada) is not None
     )
+
+
+def cabe_aviso(entrada: EventoTelegram, conversa: ConversaTelegram) -> bool:
+    return falha_de_voz_ativa(entrada, conversa) and vinculo_voz(entrada) is not None
 
 
 def avisar_falha_audio(entrada: EventoTelegram) -> EventoTelegram | None:
     conversa = ConversaTelegram.objects.filter(id_usuario_telegram=entrada.id_usuario_telegram).first()
-    if not conversa or not cabe_aviso(entrada, conversa) or hasattr(entrada, "resposta"):
+    if not conversa or not cabe_aviso(entrada, conversa) or entrada.respostas.exists():
         return None
+    orientacao = (
+        "Não precisa reenviar agora. A equipe pode tentar recuperar a gravação por até sete dias após o envio."
+        if entrada.resultado == Resultado.RECUPERAVEL
+        else "Você pode tentar novamente mais tarde."
+    )
     return saida(
         conversa,
         Tipo.FALHA_AUDIO,
         "Não conseguimos processar seu áudio por causa de um problema no nosso sistema. "
-        "Já avisamos a equipe. Você pode tentar novamente mais tarde.",
-        f"resposta:{entrada.pk}",
+        f"Já avisamos a equipe. {orientacao}",
+        f"falha_audio:{entrada.pk}",
         entrada,
         entrada.motivo,
     )
@@ -194,7 +202,7 @@ def reservar_confirmacao(entrada: EventoTelegram, mensagem: str) -> EventoTelegr
             finalizar(original, Resultado.SUPRIMIDO)
         return None
     if original.resultado == Resultado.PROCESSADO:
-        return original.resposta
+        return original.respostas.filter(tipo=Tipo.CONFIRMACAO).first()
     finalizar(original, Resultado.PROCESSADO)
     return saida(conversa, Tipo.CONFIRMACAO, mensagem, f"resposta:{original.pk}", original)
 
@@ -215,8 +223,11 @@ def responder(entrada: EventoTelegram) -> EventoTelegram | None:
     resultado = None
     if (
         entrada.tipo == Tipo.VOZ
-        and not ConversaTelegram.objects.filter(
-            id_usuario_telegram=entrada.id_usuario_telegram, expurgo_pendente=True
+        and ConversaTelegram.objects.filter(
+            id_usuario_telegram=entrada.id_usuario_telegram,
+            id_conversa_telegram=entrada.id_conversa_telegram,
+            expurgo_pendente=False,
+            bloqueado=False,
         ).exists()
     ):
         resultado = voz(entrada)

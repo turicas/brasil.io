@@ -38,7 +38,7 @@ def test_reentrega_por_robo_sobrevive_a_troca_de_nome_e_token(settings, fila):
     executar(fila)
     entradas = EventoTelegram.objects.filter(id_atualizacao_telegram=1)
     assert list(entradas.values_list("robo", flat=True)) == ["123", "456"]
-    assert [entrada.resposta.robo for entrada in entradas] == ["123", "456"]
+    assert [entrada.respostas.get().robo for entrada in entradas] == ["123", "456"]
     assert robo.bot().send_message.call_count == 2
 
 
@@ -152,9 +152,9 @@ def test_segredos_em_texto_legenda_perfil_e_resposta(settings, fila):
     executar(fila)
     entrada = EventoTelegram.objects.get(id_atualizacao_telegram=1)
     assert entrada.dados["message"]["text"].startswith("Oi ")
-    assert entrada.resposta.dados["resposta"]["text"].startswith("Oi ")
+    assert entrada.respostas.get().dados["resposta"]["text"].startswith("Oi ")
     for segredo in segredos:
-        assert segredo not in str(entrada.dados) and segredo not in str(entrada.resposta.dados)
+        assert segredo not in str(entrada.dados) and segredo not in str(entrada.respostas.get().dados)
 
 
 def test_bloqueio_registra_somente_perfil_e_estado_da_conversa(fila):
@@ -196,10 +196,10 @@ def test_clique_preserva_perfil_sem_segredo_nem_copia_da_mensagem(
         executar(fila)
     entrada.refresh_from_db()
     assert entrada.resultado == EventoTelegram.Resultado.PROCESSADO
-    assert entrada.resposta.resultado == EventoTelegram.Resultado.SUPRIMIDO
+    assert entrada.respostas.get().resultado == EventoTelegram.Resultado.SUPRIMIDO
     assert entrada.dados == esperado and not entrada.conteudo_temporario_cifrado
-    assert not entrada.resposta.dados and not entrada.resposta.conteudo_temporario_cifrado
-    robo.bot().answer_callback_query.assert_called_once_with("botao-secreto", text=entrada.resposta.motivo)
+    assert not entrada.respostas.get().dados and not entrada.respostas.get().conteudo_temporario_cifrado
+    robo.bot().answer_callback_query.assert_called_once_with("botao-secreto", text=entrada.respostas.get().motivo)
     robo.bot().send_message.assert_not_called()
 
 
