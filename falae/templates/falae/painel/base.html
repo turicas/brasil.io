@@ -1,6 +1,7 @@
 {% extends "falae/base.html" %}
 {% load static tempo_falae %}
 
+{% block title %}{% block titulo_pagina %}Painel{% endblock %} | Falaê | Brasil.IO{% endblock %}
 {% block extra_css %}
   {{ block.super }}
   <link rel="stylesheet" href="{% static 'falae/painel.css' %}">
@@ -8,10 +9,7 @@
 
 {% block falae %}
   <div class="falae-resumo">
-    <header>
-      <h1>{% block titulo_painel %}{% endblock %}</h1>
-      <div class="falae-acoes">{% block atalhos %}{% endblock %}</div>
-    </header>
+    <h1>{% block titulo_painel %}{% endblock %}</h1>
     {% if pausado or renovar %}
       <aside class="falae-aviso" aria-label="Situação dos envios">
         {% if pausado %}

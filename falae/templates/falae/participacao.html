@@ -27,7 +27,7 @@
           <button type="submit" class="btn indigo darken-2">Confirmar participação</button>
         </form>
       {% else %}
-        <p>Antes de aceitar, confirme na página inicial que já completou 18 anos.</p>
+        <p>Antes de aceitar, <a href="{% url 'falae:inicio' %}#participar">confirme que já completou 18 anos</a>.</p>
       {% endif %}
     {% else %}
       <p>Os combinados ainda não foram publicados.</p>

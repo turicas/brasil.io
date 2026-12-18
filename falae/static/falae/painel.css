@@ -3,16 +3,6 @@
   overflow-wrap: anywhere;
 }
 
-.falae-resumo header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  flex-wrap: wrap;
-  gap: 1rem;
-  margin-bottom: 1.5rem;
-}
-
-.falae-resumo header h1 { margin: 0; }
 .falae-resumo :is(.falae-excluir-tudo, #gravacoes article a) { color: var(--erro); }
 .falae-resumo .falae-painel { margin-block: 1.25rem; }
 .falae-resumo p:last-child { margin-bottom: 0; }

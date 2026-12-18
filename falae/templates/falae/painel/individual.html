@@ -2,12 +2,6 @@
 {% load l10n %}
 
 {% block titulo_painel %}Minhas gravações{% endblock %}
-{% block atalhos %}
-  <a class="btn indigo darken-2" href="{% url 'falae:geral' %}">Painel geral</a>
-  <a href="{% url 'falae:perfil' %}">Perfil de fala</a>
-  <a href="{% url 'falae:lembretes' %}">Lembretes</a>
-  {% if not renovar %}<a href="{% url 'falae:participacao' %}">Como participar do Falaê</a>{% endif %}
-{% endblock %}
 {% block indicador %}
   <div><dt>Dias de contribuição</dt><dd>{{ totais.dias }}</dd></div>
 {% endblock %}

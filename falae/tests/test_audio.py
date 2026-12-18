@@ -413,7 +413,7 @@ def test_exclusao_individual(vinculo, navegador, fila, minio):
     assert duracao(30000) in resposta.content.decode()
     assert Audio.objects.disponiveis().count() == 1
     resposta = navegador.post(url)
-    assert resposta.url == reverse("falae:inicio") + "?pagina=3"
+    assert resposta.url == reverse("falae:painel") + "?pagina=3"
     assert navegador.get(reverse("falae:ouvir", args=[gravado.pk])).status_code == 404
     assert navegador.get(url).status_code == 404
     minio.abrir.assert_not_called()

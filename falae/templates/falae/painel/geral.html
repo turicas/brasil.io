@@ -1,10 +1,8 @@
 {% extends "falae/painel/base.html" %}
 {% load tempo_falae l10n %}
 
+{% block titulo_pagina %}Painel geral{% endblock %}
 {% block titulo_painel %}Painel geral do Falaê{% endblock %}
-{% block atalhos %}
-  <a href="{% url 'falae:inicio' %}">Minhas gravações</a>
-{% endblock %}
 {% block indicador %}
   <div><dt>Pessoas com gravações</dt><dd>{{ totais.pessoas }}</dd></div>
 {% endblock %}

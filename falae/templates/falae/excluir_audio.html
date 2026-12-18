@@ -1,5 +1,6 @@
 {% extends 'falae/base.html' %}
 {% load tempo_falae %}
+{% block title %}Excluir {% if gravacao %}gravação{% else %}gravações{% endif %} | Falaê | Brasil.IO{% endblock %}
 {% block falae %}
   <h1>Excluir {% if gravacao %}gravação{% else %}todas as gravações{% endif %}</h1>
   <div class="falae-painel">

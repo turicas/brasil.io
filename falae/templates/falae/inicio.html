@@ -1,39 +1,47 @@
 {% extends "falae/base.html" %}
 {% block falae %}
   <div class="falae-leitura">
-    <h1>Falaê</h1>
-    <p class="falae-destaque">Queremos conhecer os diferentes jeitos de falar Português. Neste piloto, você pode contribuir com mensagens de voz pelo Telegram.</p>
-    {% if etapa != "aceite" %}<p><a href="{% url 'falae:participacao' %}">Como participar do Falaê</a></p>{% endif %}
-    <div class="falae-painel">
-      {% if etapa == "pausa" %}
-        <h2>A coleta está em pausa</h2>
-        <p>Seu convite continua valendo. Quando a coleta reabrir, volte a esta página para participar.</p>
-      {% elif etapa == "maioridade" %}
-        <h2>Você já completou 18 anos?</h2>
-        <form method="post" action="{% url 'falae:inicio' %}">
-          {% csrf_token %}
-          {% include "falae/_confirmacao.html" with campo=form.maioridade %}
-          <button type="submit" class="btn indigo darken-2">Ler os combinados</button>
-        </form>
-      {% elif etapa == "aceite" %}
-        <h2>Confira os combinados do piloto</h2>
-        <a href="{% url 'falae:participacao' %}" class="btn indigo darken-2">Como participar do Falaê</a>
-      {% elif etapa == "perfil" %}
-        <h2>Seu perfil de fala</h2>
-        <p>Com o sotaque de qual lugar você mais se identifica?</p>
-        <a class="btn indigo darken-2" href="{% url 'falae:perfil' %}">Preencher perfil</a>
-      {% else %}
-        <h2>Falta vincular sua conta do Telegram</h2>
-        {% if robo %}
-          <p>Procure por <strong>@{{ robo }}</strong> no Telegram.</p>
+    {% if etapa %}
+      <div class="falae-acoes falae-ingresso">
+        <a href="#participar">{% if etapa == "maioridade" %}Participar do piloto{% else %}Minha participação{% endif %}</a>
+        {% if etapa != "aceite" %}<a href="{% url 'falae:participacao' %}">Como participar do Falaê</a>{% endif %}
+      </div>
+    {% endif %}
+    {% include "falae/_apresentacao.html" %}
+    {% if etapa %}
+      <section class="falae-painel" id="participar" tabindex="-1">
+        {% if etapa == "pausa" %}
+          <h2>A coleta está em pausa</h2>
+          <p>Seu convite continua valendo. Quando a coleta reabrir, volte a esta página para participar.</p>
+        {% elif etapa == "maioridade" %}
+          <h2>Você já completou 18 anos?</h2>
+          <form method="post" action="{% url 'falae:inicio' %}#participar">
+            {% csrf_token %}
+            {% include "falae/_confirmacao.html" with campo=form.maioridade %}
+            <button type="submit" class="btn indigo darken-2">Ler os combinados</button>
+          </form>
+        {% elif etapa == "aceite" %}
+          <h2>Confira os combinados do piloto</h2>
+          <a href="{% url 'falae:participacao' %}" class="btn indigo darken-2">Como participar do Falaê</a>
+        {% elif etapa == "perfil" %}
+          <h2>Seu perfil de fala</h2>
+          <p>Com o sotaque de qual lugar você mais se identifica?</p>
+          <a class="btn indigo darken-2" href="{% url 'falae:perfil' %}">Preencher perfil</a>
         {% else %}
-          <p>O robô ainda não está configurado. Tente novamente mais tarde.</p>
+          <h2>Falta vincular sua conta do Telegram</h2>
+          {% if robo %}
+            <p>Procure por <strong>@{{ robo }}</strong> no Telegram.</p>
+          {% else %}
+            <p>O robô ainda não está configurado. Tente novamente mais tarde.</p>
+          {% endif %}
+          <div class="falae-acoes">
+            {% if robo %}<a class="btn indigo darken-2" href="{% url 'falae:telegram' %}">Vincular Telegram</a>{% endif %}
+            <a href="{% url 'falae:perfil' %}">Revisar perfil</a>
+          </div>
         {% endif %}
-        <div class="falae-acoes">
-          {% if robo %}<a class="btn indigo darken-2" href="{% url 'falae:telegram' %}">Vincular Telegram</a>{% endif %}
-          <a href="{% url 'falae:perfil' %}">Revisar perfil</a>
-        </div>
-      {% endif %}
-    </div>
+      </section>
+    {% elif not convidado_falae %}
+      {% include "falae/restrito.html" %}
+    {% endif %}
   </div>
 {% endblock %}

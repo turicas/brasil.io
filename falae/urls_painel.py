@@ -2,4 +2,7 @@ from django.urls import path
 
 from falae import painel
 
-urlpatterns = [path("geral/", painel.geral, name="geral")]
+urlpatterns = [
+    path("painel/", painel.individual, name="painel"),
+    path("geral/", painel.geral, name="geral"),
+]

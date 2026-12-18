@@ -59,7 +59,7 @@ def test_rejeicao_preserva_arquivo_e_retira_dos_paineis(audio, admin_client, adm
     assert MOTIVO in admin_client.get(detalhe).content.decode()
     assert client.get(reverse("falae:ouvir", args=[audio.pk])).status_code == 404
     assert admin_client.get(reverse("admin:falae_audio_ouvir", args=[audio.pk])).status_code == 404
-    individual = client.get("/falae/")
+    individual = client.get("/falae/painel/")
     assert individual.context["totais"] == {"audios": 0, "dias": 0, "duracao_ms": 0}
     assert MOTIVO not in individual.content.decode()
     assert "Fora da coleta" in individual.content.decode()
@@ -100,7 +100,10 @@ def test_exclusao_iniciada_nao_permite_rejeitar(audio, admin_client, client):
 def test_listagens_com_rejeicoes_sem_consultas_por_linha(audio, client, admin_client):
     def contar():
         contagens = []
-        for navegador, endereco in ((client, "/falae/"), (admin_client, reverse("admin:falae_audio_changelist"))):
+        for navegador, endereco in (
+            (client, "/falae/painel/"),
+            (admin_client, reverse("admin:falae_audio_changelist")),
+        ):
             with CaptureQueriesContext(connection) as consultas:
                 assert navegador.get(endereco).status_code == 200
             contagens.append(len(consultas))

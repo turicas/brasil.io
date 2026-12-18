@@ -1,5 +1,11 @@
 # Participação no Falaê
 
+## Página inicial e navegação
+
+O link "Falaê" no menu principal abre `/falae/` para todos, inclusive visitantes sem sessão e participantes já vinculados. O texto da página está no [HTML da apresentação](../templates/falae/_apresentacao.html).
+
+O acesso ao piloto continua restrito. Na página inicial, quem recebeu convite pode iniciar ou retomar o cadastro. Depois da vinculação, o menu interno reúne "Meu painel", "Painel geral", "Perfil de fala", "Lembretes" e "Como participar". Na página inicial, o caminho indica "Falaê > Apresentação". Nas demais páginas, o link "Falaê" leva de volta à apresentação. Quem perdeu o convite ainda pode excluir as próprias gravações.
+
 ## Abrir o piloto
 
 Uma conta no Brasil.IO não dá acesso ao piloto. A migração cria o grupo "Falaê" sem permissões administrativas. Nem o superusuário entra automaticamente. Para conferir o grupo depois das migrações, execute no container da aplicação:
@@ -25,7 +31,7 @@ No Django Admin, como superusuário:
 3. Confira os serviços do piloto, a privacidade do armazenamento e o IP de origem antes de ativar a coleta real. Em "Controle do piloto", abra o registro, desmarque "Coleta pausada" e salve. Para suspender, marque a opção e salve novamente. A pausa não apaga arquivos nem revoga convites.
 4. Em "Usuários", procure a conta ativa pelo nome de usuário, inclua o grupo "Falaê" e salve. Envie pessoalmente o endereço `/falae/`. Não há e-mail automático nem código de convite.
 
-Para testar, use outra sessão com a conta convidada. Entre em `/falae/`, declare que já completou 18 anos e clique em "Ler os combinados". Leia a versão vigente, marque o aceite e confirme a participação. Preencha os cinco campos e salve. O ano de nascimento deve estar entre o ano atual menos 110 e o ano atual menos 18, inclusive. O ano sozinho não substitui a declaração de maioridade. O próximo passo é vincular o Telegram. Só o titular da conta pode alterar o perfil. Cada alteração cria uma versão que só vale para envios futuros. Se o Telegram e a edição indicarem o mesmo segundo, vale o perfil existente no início daquele segundo.
+Para testar, use outra sessão com a conta convidada. Entre em `/falae/`, escolha "Participar do piloto", declare que já completou 18 anos e clique em "Ler os combinados". Leia a versão vigente, marque o aceite e confirme a participação. Preencha os cinco campos e salve. O ano de nascimento deve estar entre o ano atual menos 110 e o ano atual menos 18, inclusive. O ano sozinho não substitui a declaração de maioridade. O próximo passo é vincular o Telegram. Só o titular da conta pode alterar o perfil. Cada alteração cria uma versão que só vale para envios futuros. Se o Telegram e a edição indicarem o mesmo segundo, vale o perfil existente no início daquele segundo.
 
 Antes de tocar um trecho em uma reunião fechada do piloto, confira se a versão aceita na Web para aquela gravação abrange esse uso. Se não abranger ou houver dúvida, não toque o trecho. Para incluir essa finalidade, publique uma nova versão e exija novo aceite, sem alterar as versões anteriores. Não há pedido de autorização à parte no Telegram. Só podem ouvir os responsáveis que já têm acesso às gravações. O aceite não autoriza publicar os áudios nem usá-los para treinar modelos.
 
@@ -57,7 +63,7 @@ Divulgue `/falae/privacidade-do-robo/` no BotFather. A página é pública e sep
 
 ### Minhas gravações
 
-Depois de vincular o Telegram, abra `/falae/` com a conta convidada. A página mostra o tempo total, o número de áudios disponíveis e em quantos dias houve envios. Os dias seguem o fuso indicado na tela, não o dos lembretes. O painel mostra o próximo marco de 30 minutos, 1 hora ou 10 horas. Não há limite de gravações.
+Depois de vincular o Telegram, abra `/falae/painel/` com a conta convidada. A página mostra o tempo total, o número de áudios disponíveis e em quantos dias houve envios. Os dias seguem o fuso indicado na tela, não o dos lembretes. O painel mostra o próximo marco de 30 minutos, 1 hora ou 10 horas. Não há limite de gravações.
 
 As gravações aparecem da mais recente para a mais antiga, 20 por página. Uma gravação marcada como "Fora da coleta" permanece na lista para exclusão, mas não pode ser ouvida e não conta nos totais ou na classificação. Para ouvir ou excluir uma delas, use os controles da gravação. Para excluir todas, use o link no fim da lista. Ao confirmar a exclusão, os áudios deixam de contar nos painéis, mesmo que a remoção dos arquivos ainda esteja na fila. A pausa na coleta ou a necessidade de renovar o aceite não impede ouvir e excluir gravações.
 

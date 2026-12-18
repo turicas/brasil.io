@@ -114,7 +114,7 @@ def orientacao(
         return (
             Tipo.ORIENTACAO,
             "",
-            f'Antes de gravar, confira sua participação e o vínculo no painel: {robo.endereco("inicio")}.',
+            f'Antes de gravar, confira sua participação e o vínculo no site: {robo.endereco("inicio")}.',
         )
     if entrada.tipo == Tipo.TEXTO:
         return Tipo.ORIENTACAO, "", "Não entendi a mensagem."

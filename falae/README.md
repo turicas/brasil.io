@@ -4,11 +4,11 @@ O piloto do Falaê reúne gravações de fala espontânea em Português. A parti
 
 ## Participação
 
-Entre no Brasil.IO com a conta convidada. No menu da conta, escolha "Falaê". Confirme que você tem 18 anos completos, leia [Como participar do Falaê](https://brasil.io/falae/participacao/) e, se concordar, preencha o perfil. Informe a localidade que você associa ao seu sotaque, mesmo que não seja onde você nasceu ou mora.
+No menu principal do Brasil.IO, escolha [Falaê](https://brasil.io/falae/) para conhecer o projeto. Se você recebeu um convite, entre com a conta convidada e escolha "Participar do piloto". Confirme que você tem 18 anos completos, leia [Como participar do Falaê](https://brasil.io/falae/participacao/) e, se concordar, preencha o perfil. Informe a localidade que você associa ao seu sotaque, mesmo que não seja onde você nasceu ou mora.
 
 No painel, abra o link de vinculação ou leia o QR Code. No Telegram, toque em "Iniciar". Informe no site o código recebido pelo robô. Não compartilhe o link nem o código. Grave mensagens de voz de 30 segundos a 3 minutos pelo microfone da conversa, sem anexar arquivos ou encaminhar mensagens. Você pode falar do que quiser. Se quiser uma sugestão, toque em "Me dê uma ideia de assunto" no lembrete. Você pode receber até três ideias por dia, sem limite de gravações. Use `/ajuda` para rever as orientações.
 
-No painel, você pode ouvir e excluir gravações, alterar o perfil, consultar o progresso coletivo e mudar ou desativar os lembretes. As mudanças de perfil valem para as próximas contribuições. Se uma gravação aparecer como "Fora da coleta", ela não conta nos totais, mas você ainda pode excluí-la. Para retirar seu consentimento ou solicitar a exclusão integral dos dados do piloto, escreva para contato@brasil.io com o assunto "Falaê".
+Depois de vincular o Telegram, selecione [Meu painel](https://brasil.io/falae/painel/). No menu do Falaê, você pode ouvir e excluir gravações, alterar o perfil, consultar o progresso coletivo e mudar ou desativar os lembretes. As mudanças de perfil valem para as próximas contribuições. Se uma gravação aparecer como "Fora da coleta", ela não conta nos totais, mas você ainda pode excluí-la. Para retirar seu consentimento ou solicitar a exclusão integral dos dados do piloto, escreva para contato@brasil.io com o assunto "Falaê".
 
 ## Instalação e operação
 

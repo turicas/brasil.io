@@ -1,0 +1,17 @@
+{% if titulo %}
+  <div role="navigation" aria-label="Caminho de navegação" class="falae-caminho">
+    <ol>
+      <li>{% if pagina == "inicio" %}Falaê{% else %}<a href="{% url 'falae:inicio' %}">Falaê</a>{% endif %}</li>
+      <li aria-current="page"><span aria-hidden="true">&gt;</span> {{ titulo }}</li>
+    </ol>
+  </div>
+{% endif %}
+{% if links %}
+  <div role="navigation" aria-label="Menu do Falaê" class="falae-menu">
+    <ul>
+      {% for rota, rotulo in links %}
+        <li><a href="{% url 'falae:'|add:rota %}"{% if pagina == rota %} aria-current="page"{% endif %}>{{ rotulo }}</a></li>
+      {% endfor %}
+    </ul>
+  </div>
+{% endif %}

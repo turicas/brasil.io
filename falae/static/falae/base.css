@@ -57,7 +57,49 @@
   line-height: 1.5;
   border-radius: var(--raio);
 }
-.falae-leitura { max-width: 48rem; margin-inline: auto; }
+.falae-leitura { max-width: 48rem; }
+.falae-apresentacao > p:first-of-type { font-size: 1.16rem; }
+.falae-apresentacao ul:not(.browser-default) { padding-left: 1.4rem; }
+.falae-apresentacao ul:not(.browser-default) > li {
+  list-style-type: disc;
+  padding-left: .25rem;
+  margin-block: 1rem;
+}
+.falae-apresentacao li::marker { color: var(--link); }
+.falae-caminho ol { min-height: var(--alvo); }
+.falae-caminho ol, .falae-menu ul {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 .75rem;
+  padding: 0;
+  margin: 0;
+  list-style: none;
+}
+.falae-caminho { margin-bottom: .65rem; color: var(--destaque); }
+.falae-caminho span { margin-right: .5rem; }
+.falae-caminho a, .falae-menu a {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--alvo);
+}
+.falae-ingresso, .falae-menu {
+  border-bottom: 1px solid var(--borda);
+  margin-bottom: 1.6rem;
+}
+.falae-menu ul { gap: 0 1.5rem; }
+.falae .falae-menu a {
+  padding-block: .4rem;
+  border-bottom: 3px solid transparent;
+  text-decoration: none;
+  font-weight: 500;
+}
+.falae .falae-menu a:hover { text-decoration: underline; }
+.falae .falae-menu a[aria-current] { border-color: currentColor; color: var(--titulo); font-weight: 700; }
+@media (max-width: 600px) {
+  .falae-menu ul { display: grid; grid-template-columns: 1fr 1fr; gap: 0 .5rem; }
+  .falae .falae-ingresso { gap: 0 1rem; }
+}
 .falae-destaque { font-size: 1.2rem; color: var(--destaque); }
 .falae-painel {
   background: var(--fundo);
@@ -78,7 +120,7 @@
 .falae-grade > * { min-width: 0; }
 .falae-linha { grid-column: 1 / -1; }
 .falae-acoes { display: flex; gap: 1rem; align-items: center; flex-wrap: wrap; }
-.falae-acoes a, .falae-paginas a, .falae p > a:only-child:not([href^="mailto:"]) {
+.falae-acoes a, .falae-paginas a, .falae p:not(.falae-apresentacao p) > a:only-child:not([href^="mailto:"]) {
   display: inline-flex;
   align-items: center;
   min-height: var(--alvo);

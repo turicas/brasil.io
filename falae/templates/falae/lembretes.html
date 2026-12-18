@@ -1,5 +1,6 @@
 {% extends "falae/base.html" %}
 {% load static %}
+{% block title %}Lembretes | Falaê | Brasil.IO{% endblock %}
 {% block extra_css %}
   {{ block.super }}
   <link rel="stylesheet" href="{% static 'falae/lembrete.css' %}">
@@ -59,7 +60,7 @@
           Desativar lembretes
         </button>
       {% endif %}
-      <a href="{% url 'falae:inicio' %}">Voltar ao painel</a>
+      <a href="{% url 'falae:painel' %}">Voltar ao painel</a>
     </div>
   </form>
 {% endblock %}

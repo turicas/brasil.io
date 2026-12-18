@@ -148,7 +148,7 @@ def telegram(request):
         if not erro:
             if acao == "confirmar":
                 messages.success(request, "Telegram vinculado. Já pode enviar sua primeira gravação!")
-                return redirect("falae:inicio")
+                return redirect("falae:painel")
             return redirect("falae:telegram")
     fusos = fusos_disponiveis()
     resposta = render(

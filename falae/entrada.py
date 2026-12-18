@@ -40,14 +40,11 @@ def _piloto_aberto() -> bool:
 @require_http_methods(["GET", "POST"])
 def inicio(request):
     usuario = request.user
+    participante = getattr(usuario, "participante_falae", None) if usuario.is_active else None
     if not convite_da_requisicao(request):
-        participou = usuario.is_authenticated and usuario.is_active and hasattr(usuario, "participante_falae")
-        return render(request, "falae/restrito.html", {"participou": participou})
-    participante = getattr(usuario, "participante_falae", None)
+        return render(request, "falae/inicio.html", {"participou": participante is not None})
     if getattr(participante, "vinculo", None):
-        from falae.painel import individual
-
-        return individual(request)
+        return render(request, "falae/inicio.html")
     etapa = "maioridade"
     form = None
     if Piloto.atual().pausado:
@@ -68,8 +65,7 @@ def inicio(request):
     else:
         etapa = "telegram"
     nome_robo = settings.FALAE_TELEGRAM_BOT_USERNAME if robo.configurado() else ""
-    contexto = {"form": form, "etapa": etapa, "robo": nome_robo}
-    return render(request, "falae/inicio.html", contexto)
+    return render(request, "falae/inicio.html", {"form": form, "etapa": etapa, "robo": nome_robo})
 
 
 def _confirmacao(request, condicoes: CondicoesParticipacao) -> Confirmacao:
@@ -104,6 +100,8 @@ def participacao(request):
             if ip:
                 Aceite.objects.get_or_create(participante=participante, condicoes=condicoes, defaults={"ip_origem": ip})
                 messages.success(request, "Aceite registrado.")
+                if getattr(participante, "vinculo", None):
+                    return redirect("falae:painel")
                 return redirect("falae:inicio" if participante.perfis.exists() else "falae:perfil")
             form.add_error(
                 None,
@@ -120,6 +118,7 @@ def participacao(request):
     return render(request, "falae/participacao.html", contexto)
 
 
+@privada
 @require_safe
 def privacidade(request):
     return render(request, "falae/privacidade.html")
@@ -143,5 +142,7 @@ def perfil(request):
         except PermissionDenied:
             return redirect("falae:inicio")
         messages.success(request, "Perfil salvo." if mudou else "Seu perfil já estava atualizado.")
+        if getattr(participante, "vinculo", None):
+            return redirect("falae:painel")
         return redirect("falae:telegram" if mudou and versao.versao == 1 else "falae:inicio")
     return render(request, "falae/perfil.html", {"form": form, "edicao": bool(atual)})

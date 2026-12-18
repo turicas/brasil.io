@@ -1,15 +1,11 @@
-{% load cache convite_falae %}
-{% convite_falae as convidado_falae %}
-{% cache 600 user_menu request.user.username id_prefix convidado_falae %}
+{% load cache %}
+{% cache 600 user_menu request.user.username id_prefix %}
 {% if request.user.is_authenticated %}
 <li><a class="dropdown-trigger" href="#!" data-target="{{id_prefix}}_authenticated-dropdown">
   Olá, {{ request.user.username }}
   <i class="material-icons right">arrow_drop_down</i>
 </a></li>
 <ul id="{{id_prefix}}_authenticated-dropdown" class="dropdown-content">
-  {% if convidado_falae %}
-  <li><a href="{% url 'falae:inicio' %}">Falaê</a></li>
-  {% endif %}
   {% if is_covid19_contributor %}
   <li><a href="{% url 'admin:covid19_statespreadsheet_changelist' %}" title="Ver Importação Covid-19">Importação Covid-19</a></li>
   {% endif %}
@@ -47,6 +43,7 @@
   <li><a href="{% url 'core:collaborate' %}">Colabore</a></li>
 </ul>
 
+<li><a href="{% url 'falae:inicio' %}">Falaê</a></li>
 <li><a href="https://blog.brasil.io/">Blog</a></li>
 <li><a class="btn" href="{% url 'core:donate' %}">APOIE</a></li>
 

@@ -117,7 +117,7 @@ def preferencias(request):
             if "desativar" in request.POST:
                 pausar(participante.vinculo)
                 messages.success(request, "Lembretes desativados. Guardamos seus dias e horários.")
-                return redirect("falae:inicio")
+                return redirect("falae:painel")
             if form.is_valid():
                 if (
                     form.cleaned_data["ativa"]
@@ -129,7 +129,7 @@ def preferencias(request):
                 else:
                     form.salvar()
                     messages.success(request, "Lembretes atualizados." if agenda.ativa else "Lembretes desativados.")
-                    return redirect("falae:inicio")
+                    return redirect("falae:painel")
     else:
         agenda = participante.preferencia
         form = Agenda(agenda)

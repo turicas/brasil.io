@@ -8,11 +8,12 @@ from django.db import connection
 from django.test import Client
 from django.test.utils import CaptureQueriesContext
 from django.urls import reverse
+from lxml.html import fromstring
 from model_bakery import baker
 
 from falae import robo
 from falae.acesso import esta_convidado
-from falae.models import Participante, Piloto
+from falae.models import Participante, Piloto, VinculoTelegram
 from falae.tests.apoio import abrir_piloto, convidar, participante_ativo
 
 pytestmark = pytest.mark.django_db
@@ -31,7 +32,7 @@ def test_visitante(client, caminho):
         resposta = client.get(caminho)
     assert resposta.status_code == 200
     pagina = resposta.content.decode()
-    assert AVISO in pagina and "Já recebeu um convite?" in pagina
+    assert AVISO not in pagina and "Já recebeu um convite?" in pagina
     assert reverse("brasilio_auth:login") + "?next=/falae/" in pagina
     assert "<form" not in pagina and "Como participar" not in pagina
     assert "no-store" in resposta["Cache-Control"]
@@ -56,24 +57,25 @@ def test_sem_convite_nao_acessa_rotas(client):
     usuario.is_active = False
     usuario.save()
     assert not esta_convidado(usuario)
-    assert AVISO in client.get("/falae/").content.decode()
+    assert AVISO not in client.get("/falae/").content.decode()
 
 
-def test_menu_com_cache_aquecido(client, settings):
+def test_menu_publico_e_acesso_revalidado_com_cache_aquecido(client, settings):
     settings.CACHES = {"default": {"BACKEND": "django.core.cache.backends.locmem.LocMemCache"}}
     cache.clear()
     usuario = baker.make(User)
     client.force_login(usuario)
     link = 'href="/falae/"'
-    assert link not in client.get("/colabore/").content.decode()
+    assert client.get("/colabore/").content.decode().count(link) == 2
     convidar(usuario)
     with CaptureQueriesContext(connection) as consultas:
         resposta = client.get("/falae/")
     assert sum("auth_group" in item["sql"] for item in consultas) == 1
     assert resposta.content.decode().count(link) == 2
+    assert "#participar" in resposta.content.decode()
     assert client.get("/colabore/").content.decode().count(link) == 2
     usuario.groups.clear()
-    assert link not in client.get("/colabore/").content.decode()
+    assert client.get("/colabore/").content.decode().count(link) == 2
     assert AVISO in client.get("/falae/").content.decode()
 
 
@@ -274,9 +276,52 @@ def test_entrada_nao_desativa_csrf():
 @pytest.mark.parametrize("caminho", ["/home/", "/colabore/"])
 def test_menu_e_rodape_principais(client, caminho):
     html = client.get(caminho).content.decode()
-    assert "Receba nossas novidades" in html and "Falaê" not in html
+    assert "Receba nossas novidades" in html and html.count('href="/falae/">Falaê</a>') == 2
     usuario = baker.make(User)
     convidar(usuario)
     client.force_login(usuario)
     html = client.get(caminho).content.decode()
     assert "Receba nossas novidades" in html and html.count(">Falaê</a>") == 2
+
+
+@pytest.mark.parametrize("acesso", ["visitante", "sem_convite", "convidado", "vinculado", "revogado"])
+def test_apresentacao_publica_preserva_texto_e_links(client, acesso):
+    if acesso != "visitante":
+        usuario = baker.make(User, is_active=True)
+        if acesso == "convidado":
+            convidar(usuario)
+            abrir_piloto()
+        elif acesso in {"vinculado", "revogado"}:
+            pessoa = participante_ativo(usuario)
+            baker.make(VinculoTelegram, participante=pessoa)
+            if acesso == "revogado":
+                usuario.groups.clear()
+        client.force_login(usuario)
+    for url in ("/falae/", "/falae"):
+        resposta = client.get(url)
+        assert resposta.status_code == 200
+        html = resposta.content.decode()
+        assert "1.000 horas de gravações de 2.000 pessoas" in html
+        assert (AVISO in html) == (acesso in {"sem_convite", "revogado"})
+        pagina = fromstring(html)
+        [artigo] = pagina.xpath("//main//article")
+        assert artigo.xpath("./h1/text()") == ["Falaê"]
+        assert artigo.xpath("./ul/li/strong/text()") == [
+            "Fase 0: 10 horas.",
+            "Fase 1: 100 horas.",
+            "Fase 2: 1.000 horas.",
+        ]
+        assert artigo.xpath(".//a/@href") == [
+            "https://en.wikipedia.org/wiki/List_of_languages_by_number_of_native_speakers",
+            "https://commonvoice.mozilla.org/pt",
+            "https://sites.google.com/view/tarsila-c4ai/coraa-versions",
+            "https://blog.brasil.io/",
+            "https://t.me/brasil_io",
+            "https://brasil.io/contato/",
+        ]
+        assert len(pagina.xpath("//main//h1")) == 1
+        assert not pagina.xpath("//main//audio") and "Contribuições disponíveis" not in html
+        assert ('href="/falae/painel/"' in html) == (acesso == "vinculado")
+        assert ('name="maioridade"' in html) == (acesso == "convidado")
+        assert ('href="/falae/audios/excluir/"' in html) == (acesso == "revogado")
+        assert "no-store" in resposta["Cache-Control"]

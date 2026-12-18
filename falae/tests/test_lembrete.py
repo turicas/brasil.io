@@ -71,14 +71,14 @@ def test_edita_desativa_e_reativa(client, pagina, ajustes, vinculo):
     html = client.get(pagina).content.decode()
     assert "Europe/Lisbon" in html and "15:00" in html
     resposta = client.post(pagina, {**ajustes, "participante": "999999"})
-    assert resposta.url == reverse("falae:inicio")
+    assert resposta.url == reverse("falae:painel")
     preferencia = PreferenciaLembrete.objects.get(participante=vinculo.participante)
     assert preferencia.dias_semana == [2, 7] and preferencia.fuso_horario == "America/Manaus"
     assert (preferencia.manha, preferencia.tarde, preferencia.noite) == (None, time(14, 45), None)
     assert client.get(pagina + "?desativar=1").status_code == 200
     preferencia.refresh_from_db()
     assert preferencia.ativa
-    assert client.post(pagina, {"desativar": "1"}).url == reverse("falae:inicio")
+    assert client.post(pagina, {"desativar": "1"}).url == reverse("falae:painel")
     preferencia.refresh_from_db()
     assert not preferencia.ativa and preferencia.tarde == time(14, 45) and preferencia.dias_semana == [2, 7]
     assert client.post(pagina, ajustes).status_code == 302

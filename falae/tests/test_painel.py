@@ -10,8 +10,10 @@ from django.db import connection
 from django.test.utils import CaptureQueriesContext
 from django.urls import reverse
 from django.utils import timezone
+from lxml.html import fromstring
 from model_bakery import baker
 
+from falae.lembrete import ativar
 from falae.models import Audio, CondicoesParticipacao, EventoTelegram, Perfil, Piloto, VinculoTelegram
 from falae.templatetags.tempo_falae import duracao
 from falae.tests.apoio import participante_ativo
@@ -92,7 +94,7 @@ def indisponibilizar(audio):
 
 
 def test_individual_vazio_e_atalhos(navegador, titular):
-    resposta = navegador.get(reverse("falae:inicio"))
+    resposta = navegador.get(reverse("falae:painel"))
     assert resposta.status_code == 200
     assert "private" in resposta["Cache-Control"]
     html = resposta.content.decode()
@@ -111,7 +113,7 @@ def test_gravacoes_do_titular_disponiveis_paginadas(navegador, titular):
     recente = gravar(versao, quando=instante + timedelta(hours=4))
     indisponibilizar(gravar(versao))
     gravar(perfil(participante_ativo()))
-    resposta = navegador.get(reverse("falae:inicio"))
+    resposta = navegador.get(reverse("falae:painel"))
     pagina = resposta.context["pagina"]
     assert resposta.context["totais"] == {"duracao_ms": 1320000, "audios": 22, "dias": 2}
     assert len(pagina) == 20 and pagina[0] == recente
@@ -121,7 +123,7 @@ def test_gravacoes_do_titular_disponiveis_paginadas(navegador, titular):
     assert reverse("falae:excluir", args=[recente.pk]) in html
     assert "?pagina=2" in html
     for valor in ("2", "999"):
-        ultima = navegador.get(reverse("falae:inicio"), {"pagina": valor})
+        ultima = navegador.get(reverse("falae:painel"), {"pagina": valor})
         assert list(ultima.context["pagina"]) == [antigas[1], antigas[0]]
         assert "?pagina=1" in ultima.content.decode()
 
@@ -131,7 +133,7 @@ def test_gravacoes_do_titular_disponiveis_paginadas(navegador, titular):
 )
 def test_proximo_marco(navegador, titular, total, marco):
     gravar_total(perfil(titular), total)
-    resposta = navegador.get(reverse("falae:inicio"))
+    resposta = navegador.get(reverse("falae:painel"))
     assert resposta.context["marco"] == marco
 
 
@@ -145,19 +147,20 @@ def test_pausa_e_novo_aceite_preservam_acesso(navegador, titular):
         texto="Novos combinados",
     )
     Piloto.objects.filter(pk=Piloto.atual().pk).update(pausado=True)
-    for nome in ("inicio", "geral"):
+    for nome in ("painel", "geral"):
         resposta = navegador.get(reverse("falae:" + nome))
         html = resposta.content.decode()
         assert "coleta está pausada" in html
         assert "combinados mudaram" in html
         assert reverse("falae:participacao") in html
-        if nome == "inicio":
+        if nome == "painel":
             assert reverse("falae:excluir", args=[audio.pk]) in html
 
 
-def test_geral_exige_vinculo_e_grupo(navegador):
-    url = reverse("falae:geral")
-    assert url == "/falae/geral/"
+@pytest.mark.parametrize("nome", ["painel", "geral"])
+def test_paineis_exigem_vinculo_e_grupo(navegador, nome):
+    url = reverse(f"falae:{nome}")
+    assert url == f"/falae/{nome}/"
     assert navegador.get(url).status_code in (302, 403)
     pessoa = participante_ativo()
     navegador.force_login(pessoa.usuario)
@@ -328,7 +331,7 @@ def test_consultas_constantes(navegador, titular):
     titular.usuario.save(update_fields=["is_staff", "is_superuser"])
     versao = perfil(titular)
     gravar(versao)
-    rotas = ["falae:inicio", "falae:geral", "admin:falae-estatisticas", "admin:falae_participante_changelist"]
+    rotas = ["falae:painel", "falae:geral", "admin:falae-estatisticas", "admin:falae_participante_changelist"]
 
     def consultas(nome):
         url = reverse(nome)
@@ -385,3 +388,46 @@ def test_admin_abre_gravacoes_da_pessoa(gestor):
     resposta = gestor.get(url, {"participante__id__exact": pessoa.pk})
     assert resposta.status_code == 200
     assert list(resposta.context["cl"].result_list) == [audio]
+
+
+def test_inicio_indica_apresentacao_sem_marcar_painel_como_atual(navegador, titular):
+    pagina = fromstring(navegador.get(reverse("falae:inicio")).content.decode())
+    [caminho] = pagina.xpath('//*[@aria-label="Caminho de navegação"]')
+    assert " ".join(caminho.text_content().split()) == "Falaê > Apresentação"
+    assert caminho.xpath('.//li[@aria-current="page"]')
+    [menu] = pagina.xpath('//*[@aria-label="Menu do Falaê"]')
+    assert not menu.xpath(".//*[@aria-current]")
+    assert menu.xpath(".//a/@href") == [
+        reverse(f"falae:{destino}") for destino in ("painel", "geral", "perfil", "lembretes", "participacao")
+    ]
+
+
+@pytest.mark.parametrize("nome", ["painel", "geral", "perfil", "lembretes", "participacao"])
+def test_menu_interno_e_caminho_da_pagina(navegador, titular, nome):
+    ativar(titular.vinculo, "America/Sao_Paulo")
+    resposta = navegador.get(reverse(f"falae:{nome}"))
+    assert resposta.status_code == 200
+    pagina = fromstring(resposta.content.decode())
+    [caminho] = pagina.xpath('//*[@aria-label="Caminho de navegação"]')
+    assert caminho.xpath('.//a[@href="/falae/"]/text()') == ["Falaê"]
+    [menu] = pagina.xpath('//*[@aria-label="Menu do Falaê"]')
+    links = menu.xpath(".//a")
+    assert [link.get("href") for link in links] == [
+        reverse(f"falae:{destino}") for destino in ("painel", "geral", "perfil", "lembretes", "participacao")
+    ]
+    assert len({link.get("class") for link in links}) == 1
+    [atual] = menu.xpath('.//a[@aria-current="page"]')
+    assert atual.get("href") == reverse(f"falae:{nome}")
+    assert atual.text in caminho.text_content()
+
+
+def test_renovacao_do_aceite_volta_ao_painel(navegador, titular):
+    versao = baker.make(
+        CondicoesParticipacao,
+        publicada_por=titular.usuario,
+        exige_aceite=True,
+        publicada_em=timezone.now(),
+        texto="Combinados atualizados",
+    )
+    resposta = navegador.post(reverse("falae:participacao"), {"condicoes": versao.pk, "aceito": "on"})
+    assert resposta.url == reverse("falae:painel")

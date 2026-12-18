@@ -8,7 +8,7 @@ from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.views.decorators.http import require_http_methods
 
-from falae.acesso import privada
+from falae.acesso import convite_da_requisicao, privada
 from falae.models import Participante
 
 from .exclusao import solicitar
@@ -16,7 +16,9 @@ from .exclusao import solicitar
 
 def _voltar(request):
     pagina = request.GET.get("pagina", "")
-    inicio = reverse("falae:inicio")
+    if not convite_da_requisicao(request):
+        return reverse("falae:inicio")
+    inicio = reverse("falae:painel")
     if pagina.isascii() and pagina.isdecimal() and 0 < len(pagina) <= 9:
         return f"{inicio}?pagina={int(pagina)}"
     return inicio
