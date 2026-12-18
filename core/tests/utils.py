@@ -48,7 +48,7 @@ def unregister_model(Model):
 
 class BaseTestCaseWithSampleDataset(TestCase):
     """
-    Base test case class to prepare Brasil.io's DB to have a sample dataset.
+    Base test case class to prepare Brasil.IO's DB to have a sample dataset.
 
     Must define the class attributes DATASET_SLUG, TABLE_NAME and FIELDS_KWARGS to inherit and use it
     """

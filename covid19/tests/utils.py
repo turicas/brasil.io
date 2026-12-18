@@ -3,7 +3,7 @@ from core.tests.utils import BaseTestCaseWithSampleDataset
 
 class Covid19DatasetTestCase(BaseTestCaseWithSampleDataset):
     """
-    Base test case class to prepare Brasil.io's DB to have Covid-19 cases dataset.
+    Base test case class to prepare Brasil.IO's DB to have Covid-19 cases dataset.
     """
 
     DATASET_SLUG = "covid19"
