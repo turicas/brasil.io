@@ -13,7 +13,7 @@ from model_bakery import baker
 
 from falae import robo
 from falae.acesso import esta_convidado
-from falae.models import Participante, Piloto, VinculoTelegram
+from falae.models import Participante, Piloto, PreferenciaLembrete, VinculoTelegram
 from falae.tests.apoio import abrir_piloto, convidar, participante_ativo
 
 pytestmark = pytest.mark.django_db
@@ -34,7 +34,7 @@ def test_visitante(client, caminho):
     pagina = resposta.content.decode()
     assert AVISO not in pagina and "Já recebeu um convite?" in pagina
     assert reverse("brasilio_auth:login") + "?next=/falae/" in pagina
-    assert "<form" not in pagina and "Como participar" not in pagina
+    assert not fromstring(pagina).xpath("//main//form") and "Como participar" not in pagina
     assert "no-store" in resposta["Cache-Control"]
     assert not any("auth_group" in item["sql"] for item in consultas)
     assert Piloto.objects.count() == pilotos_antes
@@ -45,7 +45,7 @@ def test_sem_convite_nao_acessa_rotas(client):
     usuario = baker.make(User, is_staff=True, is_superuser=True)
     client.force_login(usuario)
     pagina = client.get("/falae/").content.decode()
-    assert AVISO in pagina and "Já recebeu" not in pagina and "<form" not in pagina
+    assert AVISO in pagina and "Já recebeu" not in pagina and not fromstring(pagina).xpath("//main//form")
     assert "/falae/audios/excluir/" not in pagina
     client.post("/falae/", {"maioridade": "on"})
     for caminho in ("participacao", "perfil"):
@@ -282,6 +282,21 @@ def test_menu_e_rodape_principais(client, caminho):
     client.force_login(usuario)
     html = client.get(caminho).content.decode()
     assert "Receba nossas novidades" in html and html.count(">Falaê</a>") == 2
+
+
+@pytest.mark.parametrize("caminho", ["/falae/", "/falae/privacidade-do-robo/", "/falae/painel/", "/falae/lembretes/"])
+def test_rodape_do_falae_preserva_as_duas_colunas_do_site(client, caminho):
+    if caminho in ("/falae/painel/", "/falae/lembretes/"):
+        pessoa = participante_ativo()
+        baker.make(VinculoTelegram, participante=pessoa)
+        PreferenciaLembrete.objects.create(participante=pessoa)
+        client.force_login(pessoa.usuario)
+    resposta = client.get(caminho)
+    assert resposta.status_code == 200
+    [rodape] = fromstring(resposta.content.decode()).xpath("//footer")
+    assert rodape.xpath(".//h5/text()") == ["Receba nossas novidades", "Links"]
+    assert rodape.xpath('.//form//input[@type="email"]')
+    assert rodape.xpath(".//a[@href=$url]", url=reverse("core:contact"))
 
 
 @pytest.mark.parametrize("acesso", ["visitante", "sem_convite", "convidado", "vinculado", "revogado"])

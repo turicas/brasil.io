@@ -2,6 +2,7 @@ import pytest
 from django.contrib.auth.models import Permission, User
 from django.core.exceptions import ValidationError
 from django.urls import reverse
+from lxml.html import fromstring
 from model_bakery import baker
 
 from falae.combinados import TEXTO_INICIAL
@@ -24,7 +25,9 @@ def test_aviso_publico_separado(client):
     client.defaults["HTTP_USER_AGENT"] = "Teste"
     condicoes = abrir_piloto()
     aviso = client.get("/falae/privacidade-do-robo/").content.decode()
-    assert condicoes.texto not in aviso and "Como participar" not in aviso and "<form" not in aviso
+    assert (
+        condicoes.texto not in aviso and "Como participar" not in aviso and not fromstring(aviso).xpath("//main//form")
+    )
     assert "contato@brasil.io" in aviso and "Telegram" in aviso
     assert "desde o primeiro contato" in aviso and "mesmo sem convite" in aviso
     assert "acompanhar o uso do robô" in aviso and "prestar suporte" in aviso
@@ -40,7 +43,7 @@ def test_ordem_das_etapas(client, convite):
     client.post("/falae/", {})
     assert not Participante.objects.exists()
     pagina = client.get("/falae/participacao/").content.decode()
-    assert versao.texto in pagina and "<form" not in pagina
+    assert versao.texto in pagina and not fromstring(pagina).xpath("//main//form")
     dados = {"condicoes": versao.pk, "aceito": "on"}
     client.post("/falae/participacao/", dados)
     assert not Aceite.objects.exists()
@@ -59,7 +62,7 @@ def test_ordem_das_etapas(client, convite):
     assert Aceite.objects.get().condicoes == versao and participante.aceite_valido()
     assert not participante.pode_contribuir()
     pagina = client.get("/falae/participacao/").content.decode()
-    assert versao.texto in pagina and "<form" not in pagina
+    assert versao.texto in pagina and not fromstring(pagina).xpath("//main//form")
 
 
 def test_renovacao_e_troca_durante_leitura(client, convite):
