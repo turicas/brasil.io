@@ -70,6 +70,7 @@ A configuração local fica em `docker/env/<servico>.local`, é ignorada pelo Gi
 - Preserve mudanças preexistentes. Não use `git add .`, `git reset`, `git checkout` destrutivo ou limpezas indiscriminadas.
 - Commits são atômicos, em PT-BR e no presente do indicativo: `Adiciona`, `Corrige`, `Remove`. Revise os arquivos incluídos antes de cada commit.
 - Atualize `README.md`, `AGENTS.md` ou a documentação em `docs/` quando mudar comandos, ambiente de desenvolvimento, comportamento público ou importação de dados. Consulte `docs/dev-setup.md` antes de alterar o fluxo de desenvolvimento.
+- Registre pequenas melhorias que não justificam uma _issue_ em `todo/melhorias.md`, por aplicação. Remova o item no mesmo _commit_ que o implementar.
 
 ## _Code Review_ e Rebase de _Branches_
 
