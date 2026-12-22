@@ -98,6 +98,9 @@ class StateSpreadsheetModelAdmin(admin.ModelAdmin):
         ]
         return custom_urls + urls
 
+    def has_change_permission(self, request, obj=None):
+        return obj is None and super().has_change_permission(request)
+
     def get_readonly_fields(self, request, obj=None):
         fields = []
         if obj:
