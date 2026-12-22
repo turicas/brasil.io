@@ -99,11 +99,22 @@ def test_falha_apenas_no_bucket_do_site_tambem_retorna_erro(s3, alerta):
     alerta.assert_called_once()
 
 
-def test_destino_em_conflito_nao_cria_falae_como_bucket_do_site(s3):
-    listar_buckets(s3)
-    s3.add_response("create_bucket", {}, {"Bucket": "dataset"})
-    with override_settings(AWS_STORAGE_BUCKET_NAME="falae"), pytest.raises(CommandError, match="falae"):
+@pytest.fixture(params=["AWS_STORAGE_BUCKET_NAME", "AWS_S3_DATASETS_BUCKET_NAME"])
+def s3_em_conflito(request, monkeypatch, alerta):
+    cliente = Mock()
+    cliente.list_buckets.return_value = {"Buckets": []}
+    monkeypatch.setattr(arquivos, "_cliente", lambda: cliente)
+    monkeypatch.setattr(create_buckets.storage, "client", cliente)
+    destinos = {"AWS_STORAGE_BUCKET_NAME": "outro", "AWS_S3_DATASETS_BUCKET_NAME": "outro"}
+    destinos[request.param] = "falae"
+    with override_settings(**destinos):
+        yield cliente
+
+
+def test_destino_em_conflito_cria_apenas_o_outro_bucket(s3_em_conflito):
+    with pytest.raises(CommandError, match="falae"):
         create_buckets.Command().handle()
+    s3_em_conflito.create_bucket.assert_called_once_with(Bucket="outro")
 
 
 def test_nao_altera_politica_existente(s3):
@@ -153,9 +164,16 @@ def test_tempo_esgotado_bloqueia_acesso(s3, monkeypatch):
         arquivos.verificar_privacidade()
 
 
-def test_nao_compartilha_destino_com_outros_arquivos(s3):
-    with override_settings(AWS_STORAGE_BUCKET_NAME="falae"), pytest.raises(arquivos.ErroPrivacidade):
+def test_nao_compartilha_destino_com_outros_arquivos(s3_em_conflito):
+    with pytest.raises(arquivos.ErroPrivacidade, match="precisa ser exclusivo"):
         arquivos.verificar_privacidade()
+    assert not s3_em_conflito.mock_calls
+
+
+def test_nao_remove_gravacao_de_bucket_compartilhado(s3_em_conflito):
+    with pytest.raises(arquivos.ErroPrivacidade, match="precisa ser exclusivo"):
+        arquivos.remover(CHAVE)
+    assert not s3_em_conflito.mock_calls
 
 
 def test_grava_original_sem_url_e_revalida_politica(s3, tmp_path):
