@@ -143,7 +143,7 @@ class TestMigrateDuplicateCaseInsentiveEmails(TestCase):
             email=self.user_email.lower().strip(),
             date_joined=datetime.datetime(2020, 1, 2, 0, 0, tzinfo=TIMEZONE),
         )
-        self.regular_user = baker.make(User, email="regular@example.com")
+        self.regular_user = baker.make(User, email="outroemail@example.com")
 
         self.user_token = baker.make(Token, user=self.user)
         self.same_user_token = baker.make(Token, user=self.same_user)
@@ -179,6 +179,18 @@ class TestMigrateDuplicateCaseInsentiveEmails(TestCase):
 
         with pytest.raises(User.DoesNotExist):
             self.same_user.refresh_from_db()
+
+    def test_preserva_conta_cujo_email_contem_o_email_duplicado(self):
+        token = baker.make(Token, user=self.regular_user)
+        planilha = baker.make(StateSpreadsheet, user=self.regular_user)
+
+        migrate_duplicate_emails(filepath=self.temp_file.name)
+
+        self.regular_user.refresh_from_db()
+        assert self.regular_user.email == "outroemail@example.com"
+        token.refresh_from_db()
+        planilha.refresh_from_db()
+        assert token.user_id == planilha.user_id == self.regular_user.pk
 
     def test_export_csv_with_migrated_data(self):
         new_username = "username_3"

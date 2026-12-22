@@ -19,7 +19,7 @@ Decisão possível por caso: renomear um dos dois (escolhendo nome próximo, com
 
 Mesmo e-mail gravado com diferença de caixa/espaços em contas diferentes (`Foo@X.com` vs `foo@x.com`). Sintomas: os dois logam com o próprio e-mail exato, mas notificações vão para a mesma caixa real.
 
-Decisão possível: é provavelmente a mesma pessoa - unificar contas (o script `brasilio_auth/scripts/migrate_duplicate_emails.py` já faz isso para duplicatas exatas em maiúsculas/minúsculas; verificar se cobre trim) ou desativar a mais recente.
+Antes de unificar ou desativar contas, confirme se elas pertencem à mesma pessoa. O script `brasilio_auth/scripts/migrate_duplicate_emails.py` processa todos os grupos de uma vez, inclusive contas inativas. Ele compara os e-mails por igualdade, ignorando maiúsculas e espaços nas pontas (`Lower(Trim("email"))`). Em cada grupo, transfere os tokens e as planilhas para a conta mais antiga e exclui as demais.
 
 ## E-mails que colidem só após a normalização (aliases de Gmail)
 
