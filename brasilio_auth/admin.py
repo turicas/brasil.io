@@ -4,6 +4,7 @@ from django.contrib import admin
 from django.contrib.admin.views.decorators import staff_member_required
 from django.contrib.auth.admin import UserAdmin as BaseUserAdmin
 from django.contrib.auth.models import Group, User
+from django.core.exceptions import PermissionDenied
 from django.db.models import Exists, OuterRef, Q
 from django.http import StreamingHttpResponse
 from django.urls import path
@@ -37,6 +38,9 @@ class NewsletterSubscriberAdmin(admin.ModelAdmin):
     def export_subscribers_csv_view(self, request):
         @staff_member_required
         def view(request):
+            if not self.has_view_permission(request):
+                raise PermissionDenied
+
             rows = subscribers_as_csv_rows()
 
             # we can refactor this later
