@@ -1,4 +1,3 @@
-import shutil
 from datetime import date, timedelta
 from pathlib import Path
 from unittest.mock import Mock, patch
@@ -70,10 +69,6 @@ class StateSpreadsheetFormTests(Covid19DatasetTestCase):
         if isinstance(content, str):
             content = str.encode(content)
         return SimpleUploadedFile(name, content)
-
-    def tearDown(self):
-        if Path(settings.MEDIA_ROOT).exists():
-            shutil.rmtree(settings.MEDIA_ROOT)
 
     def test_required_fields(self):
         required_fields = ["date", "state", "file", "boletim_urls"]

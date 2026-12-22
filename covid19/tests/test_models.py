@@ -1,5 +1,4 @@
 import json
-import shutil
 from copy import deepcopy
 from datetime import date, timedelta
 from pathlib import Path
@@ -51,10 +50,6 @@ class StateSpreadsheetTests(TestCase):
                 "state": "PR",
             },
         ]
-
-    def tearDown(self):
-        if Path(settings.MEDIA_ROOT).exists():
-            shutil.rmtree(settings.MEDIA_ROOT)
 
     def test_format_filename_to_add_uf_date_username(self):
         today = date.today()
